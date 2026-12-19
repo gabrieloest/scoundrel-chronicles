@@ -1,4 +1,4 @@
-const CACHE_NAME = 'scoundrel-pwa-cache-v1';
+const CACHE_NAME = 'scoundrel-pwa-cache-v2';
 const BASE_PATH = '/scoundrel-pwa';
 
 const CORE_ASSETS = [
@@ -6,6 +6,7 @@ const CORE_ASSETS = [
   `${BASE_PATH}/index.html`,
   `${BASE_PATH}/styles.css`,
   `${BASE_PATH}/assets-art.js`,
+  `${BASE_PATH}/audio-fx.js`,
   `${BASE_PATH}/app.js`,
   `${BASE_PATH}/manifest.json`
 ];
