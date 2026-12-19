@@ -1,4 +1,4 @@
-const CACHE_NAME = 'scoundrel-chronicles-cache-v4';
+const CACHE_NAME = 'scoundrel-chronicles-cache-v5';
 const BASE_PATH = '/scoundrel-chronicles';
 
 const CORE_ASSETS = [
