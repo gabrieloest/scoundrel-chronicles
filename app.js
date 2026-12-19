@@ -2,7 +2,7 @@
   'use strict';
 
   const STORAGE_KEY = 'scoundrel_chronicles_state_v1';
-  const SCHEMA_VERSION = 6;
+  const SCHEMA_VERSION = 7;
   const XP_THRESHOLDS = [25, 55, 90];
 
   const CLASS_INFO = {
@@ -30,6 +30,7 @@
   let deferredInstallPrompt = null;
   let isUnlocked = false;
   let historyFilter = 'all';
+  let state = null;
 
   function getTodaySeed() {
     const d = new Date();
@@ -39,6 +40,14 @@
     return `DIARIO-${y}-${m}-${day}`;
   }
 
+  function defaultCurses() {
+    return {
+      cursedHp: false,
+      abyssFury: false,
+      thirst: false
+    };
+  }
+
   function defaultSettings() {
     return {
       haptics: true,
@@ -46,24 +55,21 @@
       confirmBarehanded: true,
       mode: 'classic',
       heroClass: 'rogue',
-      curses: {
-        cursedHp: false,
-        abyssFury: false,
-        thirst: false
-      },
+      curses: defaultCurses(),
       onboardingDone: false,
       pinHash: null
     };
   }
 
   function defaultState() {
+    const settings = defaultSettings();
     return {
       version: SCHEMA_VERSION,
-      settings: defaultSettings(),
+      settings,
       bestiary: {},
       achievements: {},
       history: [],
-      game: createFreshGame('', 'classic', 'rogue', false)
+      game: createFreshGame('', 'classic', 'rogue', false, settings.curses)
     };
   }
 
@@ -115,10 +121,10 @@
     return arr;
   }
 
-  function createFreshGame(seedText, mode, heroClass, isDaily) {
+  function createFreshGame(seedText, mode, heroClass, isDaily, cursesInput) {
     const useMode = mode === 'chronicles' ? 'chronicles' : 'classic';
     const useClass = CLASS_INFO[heroClass] ? heroClass : 'rogue';
-    const curses = (state && state.settings && state.settings.curses) ? Object.assign({}, state.settings.curses) : { cursedHp: false, abyssFury: false, thirst: false };
+    const curses = Object.assign(defaultCurses(), cursesInput || {});
     let maxHp = useMode === 'chronicles' ? (CLASS_INFO[useClass]?.maxHp || 20) : 20;
     if (curses.cursedHp) maxHp = Math.max(10, maxHp - 4);
 
@@ -172,7 +178,7 @@
       const parsed = JSON.parse(raw);
       const base = defaultState();
       const mergedSettings = Object.assign(base.settings, parsed.settings || {});
-      mergedSettings.curses = Object.assign(base.settings.curses, (parsed.settings && parsed.settings.curses) || {});
+      mergedSettings.curses = Object.assign(defaultCurses(), (parsed.settings && parsed.settings.curses) || {});
       return {
         version: SCHEMA_VERSION,
         settings: mergedSettings,
@@ -186,7 +192,7 @@
     }
   }
 
-  let state = loadState();
+  state = loadState();
 
   function persistState() {
     try {
@@ -628,7 +634,7 @@
     state.settings.mode = selectedMode;
     state.settings.heroClass = selectedClass;
 
-    state.game = createFreshGame(seedText || '', selectedMode, selectedClass, !!isDaily);
+    state.game = createFreshGame(seedText || '', selectedMode, selectedClass, !!isDaily, state.settings.curses);
     hideOverlay('gameover-overlay');
     hideOverlay('event-overlay');
     hideOverlay('blessing-overlay');
@@ -882,7 +888,7 @@
       listEl.innerHTML = '<p style="color:var(--text-muted);font-size:0.84rem;text-align:center;">Nenhuma run registrada neste filtro.</p>';
       return;
     }
-    listEl.innerHTML = filtered.map((r, idx) => {
+    listEl.innerHTML = filtered.map((r) => {
       const dateStr = new Date(r.date).toLocaleDateString('pt-BR');
       const badge = r.status === 'victory'
         ? '<span class="badge ok">Vitória</span>'
@@ -1215,7 +1221,7 @@
       persistState();
     } else if (action === 'toggle-curse') {
       const key = el.getAttribute('data-key');
-      if (!state.settings.curses) state.settings.curses = {};
+      if (!state.settings.curses) state.settings.curses = defaultCurses();
       state.settings.curses[key] = !!el.checked;
       persistState();
     } else if (action === 'change-mode') {
