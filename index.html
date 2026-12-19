@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0d0d10" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Scoundrel" />
+  <title>Scoundrel Chronicles</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="app-header">
+      <div class="brand">
+        <h1>Scoundrel Chronicles</h1>
+        <span>Masmorra de 44 Cartas • Offline-First</span>
+      </div>
+      <div class="header-actions">
+        <button id="install-btn" type="button" aria-label="Instalar aplicativo">Instalar</button>
+        <button class="btn btn-sm" type="button" data-action="new-run">Nova Run</button>
+      </div>
+    </header>
+
+    <!-- ABA 1: MASMORRA -->
+    <main id="view-dungeon" class="view active" aria-label="Masmorra">
+      <section id="hud-section" class="panel"></section>
+      <section id="room-section" class="panel"></section>
+      <section id="log-section" class="panel">
+        <h3 class="serif" style="font-size:0.9rem;color:var(--accent);margin-bottom:6px;">Diário da Sala</h3>
+        <div id="log-list" class="log-box"></div>
+      </section>
+    </main>
+
+    <!-- ABA 2: COMPÊNDIO -->
+    <section id="view-compendium" class="view" aria-label="Compêndio">
+      <div class="panel">
+        <h2 class="serif" style="font-size:1.05rem;color:var(--accent);margin-bottom:8px;">Regras do Scoundrel</h2>
+        <p style="font-size:0.84rem;color:var(--text-muted);margin:0 0 8px;">
+          44 cartas (sem Jokers, sem A/J/Q/K de ♥ e ♦). Você começa com <strong>20 de Vida</strong>.
+        </p>
+        <ul style="font-size:0.82rem;color:var(--text);padding-left:18px;margin:0;display:flex;flex-direction:column;gap:5px;">
+          <li><strong>Monstros (♠ e ♣):</strong> 2–10, J=11, Q=12, K=13, A=14.</li>
+          <li><strong>Armas (♦ 2–10):</strong> reduzem o dano em seu valor. Após o 1º abate, a arma só pode enfrentar monstros de valor <strong>≤ ao último monstro abatido</strong> nela.</li>
+          <li><strong>Poções (♥ 2–10):</strong> curam até 20 de Vida. Apenas <strong>1 poção por sala</strong>; extras são descartadas.</li>
+          <li><strong>Fugir:</strong> envia as 4 cartas ao fundo do baralho. Proibido fugir 2 vezes seguidas.</li>
+          <li><strong>Pontuação:</strong> na derrota, HP − soma dos monstros restantes. Na vitória, HP restante (se HP = 20 e a última carta for poção, soma o valor dela).</li>
+        </ul>
+      </div>
+      <div class="panel">
+        <h3 class="serif" style="font-size:0.95rem;color:var(--accent);margin-bottom:8px;">Galeria de Cartas (Amostra Vetorial)</h3>
+        <div id="compendium-gallery" class="compendium-grid"></div>
+      </div>
+    </section>
+
+    <!-- ABA 3: CRÔNICAS -->
+    <section id="view-chronicles" class="view" aria-label="Crônicas">
+      <div class="panel">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+          <h2 class="serif" style="font-size:1.05rem;color:var(--accent);">Histórico de Runs</h2>
+          <button class="btn btn-sm no-print" type="button" data-action="print-chronicles">Imprimir PDF</button>
+        </div>
+        <div id="chronicles-kpis" class="kpi-grid"></div>
+      </div>
+      <div class="panel">
+        <div class="form-row no-print" style="margin-bottom:10px;">
+          <label for="history-filter">Filtrar resultado</label>
+          <select id="history-filter" data-action="filter-history">
+            <option value="all">Todas as Runs</option>
+            <option value="victory">Vitórias</option>
+            <option value="defeat">Derrotas</option>
+          </select>
+        </div>
+        <div id="history-list" class="history-list"></div>
+      </div>
+    </section>
+
+    <!-- ABA 4: AJUSTES -->
+    <section id="view-settings" class="view" aria-label="Ajustes">
+      <div class="panel">
+        <h2 class="serif" style="font-size:1.05rem;color:var(--accent);margin-bottom:10px;">Preferências</h2>
+        <div class="toggle-row">
+          <span>Vibração tátil</span>
+          <input type="checkbox" id="opt-haptics" data-action="toggle-setting" data-key="haptics" />
+        </div>
+        <div class="toggle-row">
+          <span>Confirmar combate desarmado</span>
+          <input type="checkbox" id="opt-confirm-bare" data-action="toggle-setting" data-key="confirmBarehanded" />
+        </div>
+        <div class="form-row" style="margin-top:8px;">
+          <label for="seed-input">Seed opcional (texto/número)</label>
+          <input type="text" id="seed-input" placeholder="Ex.: moria-2026" />
+          <button class="btn btn-primary btn-sm" type="button" data-action="new-seeded-run">Iniciar com Seed</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h3 class="serif" style="font-size:0.95rem;color:var(--accent);margin-bottom:8px;">Privacidade & Bloqueio por PIN</h3>
+        <div class="form-row">
+          <label for="pin-input">Definir PIN de 4 dígitos (local, SHA-256)</label>
+          <input type="password" id="pin-input" maxlength="4" inputmode="numeric" placeholder="••••" />
+          <div style="display:flex;gap:8px;">
+            <button class="btn btn-sm" type="button" data-action="save-pin">Ativar/Atualizar PIN</button>
+            <button class="btn btn-danger btn-sm" type="button" data-action="remove-pin">Remover PIN</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h3 class="serif" style="font-size:0.95rem;color:var(--accent);margin-bottom:8px;">Backup Local (JSON / AES-GCM 256-bit)</h3>
+        <div class="form-row">
+          <label for="backup-pass">Senha (opcional para criptografia)</label>
+          <input type="password" id="backup-pass" placeholder="Deixe vazio para JSON simples" />
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="btn btn-sm" type="button" data-action="export-backup">Exportar Backup</button>
+            <label class="btn btn-sm" style="cursor:pointer;">
+              Importar Backup
+              <input type="file" id="import-file" accept=".json" style="display:none;" data-action="import-backup" />
+            </label>
+          </div>
+        </div>
+        <div style="margin-top:12px;padding-top:10px;border-top:1px solid rgba(255,255,255,0.08);">
+          <button class="btn btn-danger btn-sm" type="button" data-action="reset-all">Resetar todos os dados locais</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Navegação Inferior -->
+  <nav class="bottom-nav" aria-label="Navegação principal">
+    <button class="nav-btn active" type="button" data-view="dungeon">⚔️<span>Masmorra</span></button>
+    <button class="nav-btn" type="button" data-view="compendium">📖<span>Compêndio</span></button>
+    <button class="nav-btn" type="button" data-view="chronicles">🏆<span>Crônicas</span></button>
+    <button class="nav-btn" type="button" data-view="settings">⚙️<span>Ajustes</span></button>
+  </nav>
+
+  <!-- Overlay: Onboarding -->
+  <div id="onboarding-overlay" class="overlay" role="dialog" aria-modal="true" aria-label="Bem-vindo">
+    <div class="overlay-card">
+      <h2 class="serif" style="color:var(--accent);">Bem-vindo ao Abismo</h2>
+      <p style="font-size:0.86rem;color:var(--text-muted);margin:0;">
+        Em <strong>Scoundrel Chronicles</strong>, enfrente uma masmorra de 44 cartas com apenas 20 de Vida.
+        Em cada sala, resolva <strong>3 das 4 cartas</strong> e carregue a 4ª para a próxima sala — ou fuja (no máximo uma vez seguida).
+      </p>
+      <p style="font-size:0.8rem;color:var(--text-muted);margin:0;">
+        Tudo roda 100% no seu dispositivo, sem servidores, sem rastreamento e pronto para funcionar offline.
+      </p>
+      <button class="btn btn-primary" type="button" data-action="dismiss-onboarding">Entrar na Masmorra</button>
+    </div>
+  </div>
+
+  <!-- Overlay: Bloqueio por PIN -->
+  <div id="pin-overlay" class="overlay" role="dialog" aria-modal="true" aria-label="Bloqueio por PIN">
+    <div class="overlay-card">
+      <h2 class="serif" style="color:var(--accent);">Acesso Protegido</h2>
+      <div class="form-row">
+        <label for="pin-unlock-input">Digite seu PIN de 4 dígitos</label>
+        <input type="password" id="pin-unlock-input" maxlength="4" inputmode="numeric" placeholder="••••" />
+      </div>
+      <div id="pin-error" style="color:#fda4af;font-size:0.78rem;min-height:1em;"></div>
+      <button class="btn btn-primary" type="button" data-action="unlock-pin">Desbloquear</button>
+    </div>
+  </div>
+
+  <!-- Overlay: Fim de Run -->
+  <div id="gameover-overlay" class="overlay" role="dialog" aria-modal="true" aria-label="Fim de partida">
+    <div class="overlay-card">
+      <h2 id="go-title" class="serif" style="color:var(--accent);">Fim da Run</h2>
+      <p id="go-desc" style="font-size:0.9rem;margin:0;"></p>
+      <div id="go-score" style="font-size:1.3rem;font-weight:700;color:var(--accent);"></div>
+      <button class="btn btn-primary" type="button" data-action="new-run">Jogar Novamente</button>
+    </div>
+  </div>
+
+  <!-- Diagnóstico de Erro -->
+  <div id="runtime-error-box" role="alert">
+    <strong>Erro de execução:</strong>
+    <div id="runtime-error-msg" style="margin:4px 0 8px;color:#fda4af;"></div>
+    <div style="display:flex;gap:8px;">
+      <button class="btn btn-sm" type="button" data-action="reload-app">Recarregar</button>
+      <button class="btn btn-danger btn-sm" type="button" data-action="reset-all">Resetar estado</button>
+    </div>
+  </div>
+
+  <script src="./assets-art.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
