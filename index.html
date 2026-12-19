@@ -50,7 +50,8 @@
         </ul>
       </div>
       <div class="panel">
-        <h3 class="serif" style="font-size:0.95rem;color:var(--accent);margin-bottom:8px;">Galeria de Cartas (Amostra Vetorial)</h3>
+        <h3 class="serif" style="font-size:0.95rem;color:var(--accent);margin-bottom:4px;">Bestiário do Abismo</h3>
+        <p style="font-size:0.78rem;color:var(--text-muted);margin:0 0 8px;">Enfrente criaturas na masmorra para revelar sua forma e registrar seus feitos.</p>
         <div id="compendium-gallery" class="compendium-grid"></div>
       </div>
     </section>
@@ -174,7 +175,21 @@
       <h2 id="go-title" class="serif" style="color:var(--accent);">Fim da Run</h2>
       <p id="go-desc" style="font-size:0.9rem;margin:0;"></p>
       <div id="go-score" style="font-size:1.3rem;font-weight:700;color:var(--accent);"></div>
+      <p id="go-chronicle" class="chronicle-quote" style="margin:0;"></p>
       <button class="btn btn-primary" type="button" data-action="new-run">Jogar Novamente</button>
+    </div>
+  </div>
+
+  <!-- Overlay: Santuário / Evento -->
+  <div id="event-overlay" class="overlay" role="dialog" aria-modal="true" aria-label="Evento da sala">
+    <div class="overlay-card">
+      <h2 class="serif" style="color:var(--accent);">Altar Esquecido</h2>
+      <p style="font-size:0.86rem;color:var(--text-muted);margin:0;">
+        A sala brilha com aço e rubi em perfeito equilíbrio (2 Armas e 2 Poções). O que você faz diante do altar?
+      </p>
+      <button class="btn btn-primary" type="button" data-action="event-pray">Rezar no Altar (+3 HP)</button>
+      <button class="btn btn-danger" type="button" data-action="event-profane">Profanar (-3 HP, +2 na Arma atual)</button>
+      <button class="btn btn-sm" type="button" data-action="event-ignore">Ignorar e seguir em frente</button>
     </div>
   </div>
 
