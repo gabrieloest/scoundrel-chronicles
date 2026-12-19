@@ -2,7 +2,7 @@
   'use strict';
 
   const STORAGE_KEY = 'scoundrel_chronicles_state_v1';
-  const SCHEMA_VERSION = 1;
+  const SCHEMA_VERSION = 2;
   const MAX_HP = 20;
 
   let deferredInstallPrompt = null;
@@ -23,6 +23,7 @@
     return {
       version: SCHEMA_VERSION,
       settings: defaultSettings(),
+      bestiary: {}, // { 'S-14': { seen: true, slain: 0, deaths: 0 } }
       history: [],
       game: createFreshGame('')
     };
@@ -50,17 +51,14 @@
 
   function buildDeck() {
     const deck = [];
-    // Monstros: Espadas (S) e Paus (C) de 2 a 14 (A)
     ['S', 'C'].forEach((suit) => {
       for (let rank = 2; rank <= 14; rank++) {
         deck.push({ id: `${suit}-${rank}`, suit, rank, type: 'monster' });
       }
     });
-    // Armas: Ouros (D) de 2 a 10
     for (let rank = 2; rank <= 10; rank++) {
       deck.push({ id: `D-${rank}`, suit: 'D', rank, type: 'weapon' });
     }
-    // Poções: Copas (H) de 2 a 10
     for (let rank = 2; rank <= 10; rank++) {
       deck.push({ id: `H-${rank}`, suit: 'H', rank, type: 'potion' });
     }
@@ -93,9 +91,13 @@
       weapon: null, // { card, slain: [] }
       potionUsedThisRoom: false,
       fledLastRoom: false,
+      shrineTriggeredThisRoom: false,
       roomsCleared: 0,
+      monstersSlainRun: 0,
+      slainBy: null,
       lastCardResolved: null,
-      status: 'playing', // 'playing' | 'victory' | 'defeat'
+      chronicle: '',
+      status: 'playing',
       score: 0,
       seed: seedText || '',
       logs: ['Você desce para o abismo. Escolha 3 cartas ou fuja da sala.'],
@@ -112,6 +114,7 @@
       return {
         version: SCHEMA_VERSION,
         settings: Object.assign(base.settings, parsed.settings || {}),
+        bestiary: parsed.bestiary && typeof parsed.bestiary === 'object' ? parsed.bestiary : {},
         history: Array.isArray(parsed.history) ? parsed.history : [],
         game: parsed.game && Array.isArray(parsed.game.deck) ? Object.assign(base.game, parsed.game) : base.game
       };
@@ -153,6 +156,17 @@
     if (state.game.logs.length > 25) state.game.logs.length = 25;
   }
 
+  function recordBestiary(card, outcome) {
+    if (!card || card.type !== 'monster') return;
+    if (!state.bestiary[card.id]) {
+      state.bestiary[card.id] = { seen: true, slain: 0, deaths: 0 };
+    }
+    const entry = state.bestiary[card.id];
+    entry.seen = true;
+    if (outcome === 'slain') entry.slain += 1;
+    if (outcome === 'death') entry.deaths += 1;
+  }
+
   function weaponLimit(weapon) {
     if (!weapon || !weapon.slain || weapon.slain.length === 0) return Infinity;
     return weapon.slain[weapon.slain.length - 1].rank;
@@ -166,6 +180,22 @@
   function remainingMonstersSum(game) {
     const all = game.deck.concat(game.room);
     return all.reduce((sum, c) => (c.type === 'monster' ? sum + c.rank : sum), 0);
+  }
+
+  function generateChronicle(g, status) {
+    const weaponText = g.weapon
+      ? `empunhando ${window.ScoundrelArt.getCardTitle(g.weapon.card)} (${g.weapon.card.rank}♦)`
+      : 'de mãos vazias';
+
+    if (status === 'victory') {
+      if (g.hp === MAX_HP) {
+        return `Lenda intacta! Após atravessar ${g.roomsCleared} salões e abater ${g.monstersSlainRun} criaturas, você emergiu do abismo sem um arranhão, ${weaponText}.`;
+      }
+      return `Sobrevivente do abismo: com apenas ${g.hp} de Vida restante e ${g.monstersSlainRun} inimigos caídos, você conquistou a masmorra ${weaponText}.`;
+    }
+
+    const killer = g.slainBy ? window.ScoundrelArt.getCardTitle(g.slainBy) : 'a escuridão';
+    return `No ${g.roomsCleared + 1}º salão, após derrotar ${g.monstersSlainRun} criaturas, seu sangue escorreu diante de ${killer} enquanto lutava ${weaponText}.`;
   }
 
   function finalizeGame(status) {
@@ -185,6 +215,8 @@
       if (window.ScoundrelAudio) window.ScoundrelAudio.victory();
     }
 
+    g.chronicle = generateChronicle(g, status);
+
     state.history.unshift({
       id: Date.now(),
       date: new Date().toISOString(),
@@ -192,12 +224,24 @@
       score: g.score,
       hp: g.hp,
       roomsCleared: g.roomsCleared,
-      seed: g.seed || 'aleatório'
+      seed: g.seed || 'aleatório',
+      chronicle: g.chronicle
     });
     if (state.history.length > 100) state.history.length = 100;
 
     persistState();
     showGameOverOverlay();
+  }
+
+  function checkShrineEvent() {
+    const g = state.game;
+    if (g.status !== 'playing' || g.shrineTriggeredThisRoom || g.room.length !== 4) return;
+    const weapons = g.room.filter((c) => c.type === 'weapon').length;
+    const potions = g.room.filter((c) => c.type === 'potion').length;
+    if (weapons === 2 && potions === 2) {
+      g.shrineTriggeredThisRoom = true;
+      showOverlay('event-overlay');
+    }
   }
 
   function advanceRoomIfNeeded() {
@@ -214,11 +258,13 @@
       g.roomsCleared += 1;
       g.potionUsedThisRoom = false;
       g.fledLastRoom = false;
+      g.shrineTriggeredThisRoom = false;
       while (g.room.length < 4 && g.deck.length > 0) {
         g.room.push(g.deck.shift());
       }
       addLog(`Nova sala (${g.room.length} cartas).`);
       if (window.ScoundrelAudio) window.ScoundrelAudio.cardFlip();
+      checkShrineEvent();
     }
   }
 
@@ -297,9 +343,14 @@
       }
 
       if (g.hp <= 0) {
+        g.slainBy = card;
+        recordBestiary(card, 'death');
         finalizeGame('defeat');
         renderAll();
         return;
+      } else {
+        g.monstersSlainRun += 1;
+        recordBestiary(card, 'slain');
       }
     }
 
@@ -327,12 +378,14 @@
     g.carriedCardId = null;
     g.fledLastRoom = true;
     g.potionUsedThisRoom = false;
+    g.shrineTriggeredThisRoom = false;
     while (g.room.length < 4 && g.deck.length > 0) {
       g.room.push(g.deck.shift());
     }
     addLog('Você fugiu! As 4 cartas voltaram ao fundo da masmorra.');
     if (window.ScoundrelAudio) window.ScoundrelAudio.flee();
     vibrate(25);
+    checkShrineEvent();
     persistState();
     renderAll();
   }
@@ -340,10 +393,12 @@
   function startNewRun(seedText) {
     state.game = createFreshGame(seedText || '');
     hideOverlay('gameover-overlay');
+    hideOverlay('event-overlay');
     if (window.ScoundrelAudio) window.ScoundrelAudio.cardFlip();
     persistState();
     renderAll();
     switchView('dungeon');
+    checkShrineEvent();
   }
 
   // Renderers
@@ -465,18 +520,29 @@
 
   function renderCompendium() {
     const el = document.getElementById('compendium-gallery');
-    const samples = [
-      { suit: 'S', rank: 2 }, { suit: 'C', rank: 6 }, { suit: 'S', rank: 10 }, { suit: 'S', rank: 14 },
-      { suit: 'D', rank: 3 }, { suit: 'D', rank: 7 }, { suit: 'D', rank: 10 },
-      { suit: 'H', rank: 3 }, { suit: 'H', rank: 10 }
-    ];
-    el.innerHTML = samples.map((c) => `
-      <div class="comp-card">
-        ${window.ScoundrelArt.getCardSvg(c)}
-        <div><strong>${rankLabel(c.rank)}${suitSymbol(c.suit)}</strong></div>
-        <div style="color:var(--text-muted);">${window.ScoundrelArt.getCardTitle(c)}</div>
-      </div>
-    `).join('');
+    const monsters = [];
+    ['S', 'C'].forEach((suit) => {
+      for (let rank = 2; rank <= 14; rank++) {
+        monsters.push({ id: `${suit}-${rank}`, suit, rank, type: 'monster' });
+      }
+    });
+
+    el.innerHTML = monsters.map((c) => {
+      const info = state.bestiary[c.id];
+      const unlocked = !!(info && info.seen);
+      const name = unlocked ? window.ScoundrelArt.getCardTitle(c) : '???';
+      const stats = unlocked
+        ? `⚔️ ${info.slain} • 💀 ${info.deaths}`
+        : 'Não descoberto';
+      return `
+        <div class="comp-card${unlocked ? '' : ' locked'}">
+          ${window.ScoundrelArt.getCardSvg(c)}
+          <div><strong>${rankLabel(c.rank)}${suitSymbol(c.suit)}</strong></div>
+          <div style="color:var(--text-muted);">${name}</div>
+          <div style="font-size:0.65rem;color:var(--accent);margin-top:2px;">${stats}</div>
+        </div>
+      `;
+    }).join('');
   }
 
   function renderChronicles() {
@@ -503,13 +569,17 @@
       const badge = r.status === 'victory'
         ? '<span class="badge ok">Vitória</span>'
         : '<span class="badge warn">Derrota</span>';
+      const quote = r.chronicle ? `<div class="chronicle-quote">${r.chronicle}</div>` : '';
       return `
-        <div class="history-item">
-          <div>
-            <div>${badge} <strong style="margin-left:6px;">${r.score} pts</strong></div>
-            <div style="font-size:0.74rem;color:var(--text-muted);margin-top:3px;">${dateStr} • Salas: ${r.roomsCleared} • Seed: ${r.seed}</div>
+        <div class="history-item history-item-col">
+          <div class="history-head">
+            <div>
+              <div>${badge} <strong style="margin-left:6px;">${r.score} pts</strong></div>
+              <div style="font-size:0.74rem;color:var(--text-muted);margin-top:3px;">${dateStr} • Salas: ${r.roomsCleared} • Seed: ${r.seed}</div>
+            </div>
+            <div style="font-size:0.8rem;color:var(--text-muted);">HP: ${r.hp}</div>
           </div>
-          <div style="font-size:0.8rem;color:var(--text-muted);">HP: ${r.hp}</div>
+          ${quote}
         </div>
       `;
     }).join('');
@@ -560,6 +630,8 @@
       ? `Você sobreviveu com ${g.hp} de Vida após limpar todas as 44 cartas.`
       : `Os monstros restantes cobraram seu preço no abismo.`;
     document.getElementById('go-score').textContent = `Pontuação: ${g.score}`;
+    const chronEl = document.getElementById('go-chronicle');
+    if (chronEl) chronEl.textContent = g.chronicle || '';
     showOverlay('gameover-overlay');
   }
 
@@ -572,7 +644,7 @@
     }
   }
 
-  // Crypto helpers (PIN + AES-GCM backup)
+  // Crypto helpers
   async function sha256Hex(text) {
     if (window.crypto && window.crypto.subtle) {
       const data = new TextEncoder().encode(text);
@@ -673,6 +745,32 @@
       case 'flee-room':
         fleeRoom();
         break;
+      case 'event-pray':
+        state.game.hp = Math.min(MAX_HP, state.game.hp + 3);
+        addLog('Altar Esquecido: você rezou e recuperou +3 HP.');
+        if (window.ScoundrelAudio) window.ScoundrelAudio.potion();
+        hideOverlay('event-overlay');
+        persistState();
+        renderAll();
+        break;
+      case 'event-profane':
+        state.game.hp = Math.max(1, state.game.hp - 3);
+        if (state.game.weapon) {
+          state.game.weapon.card.rank += 2;
+          addLog('Altar Esquecido: você profanou (-3 HP) e forjou +2 na sua arma!');
+        } else {
+          addLog('Altar Esquecido: você profanou (-3 HP), mas não tinha arma equipada.');
+        }
+        if (window.ScoundrelAudio) window.ScoundrelAudio.hit();
+        hideOverlay('event-overlay');
+        persistState();
+        renderAll();
+        break;
+      case 'event-ignore':
+        addLog('Você ignorou o Altar Esquecido.');
+        hideOverlay('event-overlay');
+        renderLogs();
+        break;
       case 'dismiss-onboarding':
         state.settings.onboardingDone = true;
         persistState();
@@ -719,12 +817,13 @@
         window.location.reload();
         break;
       case 'reset-all':
-        if (window.confirm('Apagar todo o progresso, histórico e ajustes locais?')) {
+        if (window.confirm('Apagar todo o progresso, histórico, bestiário e ajustes locais?')) {
           localStorage.removeItem(STORAGE_KEY);
           state = defaultState();
           renderAll();
           hideOverlay('pin-overlay');
           hideOverlay('gameover-overlay');
+          hideOverlay('event-overlay');
           document.getElementById('runtime-error-box').style.display = 'none';
         }
         break;
@@ -752,7 +851,7 @@
     }
   });
 
-  // Gesto de Swipe na área da sala (deslizar para a esquerda para fugir)
+  // Gesto de Swipe na área da sala
   (function initRoomSwipe() {
     let startX = 0;
     let startY = 0;
@@ -794,12 +893,10 @@
     });
   }
 
-  // Global error handler
   window.addEventListener('error', (e) => {
     showRuntimeError(e.message || 'Erro inesperado.');
   });
 
-  // Service Worker registration
   window.addEventListener('load', () => {
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker
