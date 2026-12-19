@@ -12,6 +12,7 @@
   function defaultSettings() {
     return {
       haptics: true,
+      sound: true,
       confirmBarehanded: true,
       onboardingDone: false,
       pinHash: null
@@ -173,6 +174,7 @@
     if (status === 'defeat') {
       g.score = g.hp - remainingMonstersSum(g);
       addLog(`Derrota! Pontuação final: ${g.score}.`);
+      if (window.ScoundrelAudio) window.ScoundrelAudio.defeat();
     } else {
       let score = g.hp;
       if (g.hp === MAX_HP && g.lastCardResolved && g.lastCardResolved.type === 'potion') {
@@ -180,6 +182,7 @@
       }
       g.score = score;
       addLog(`Vitória! Masmorra limpa com ${g.score} pontos.`);
+      if (window.ScoundrelAudio) window.ScoundrelAudio.victory();
     }
 
     state.history.unshift({
@@ -215,6 +218,7 @@
         g.room.push(g.deck.shift());
       }
       addLog(`Nova sala (${g.room.length} cartas).`);
+      if (window.ScoundrelAudio) window.ScoundrelAudio.cardFlip();
     }
   }
 
@@ -225,6 +229,14 @@
     const [card] = g.room.splice(idx, 1);
     if (g.carriedCardId === cardId) g.carriedCardId = null;
     return card;
+  }
+
+  function pulseHudClass(cls) {
+    const hud = document.getElementById('hud-section');
+    if (!hud) return;
+    hud.classList.remove(cls);
+    void hud.offsetWidth;
+    hud.classList.add(cls);
   }
 
   function resolveCard(cardId, useWeapon) {
@@ -238,17 +250,21 @@
       g.weapon = { card, slain: [] };
       g.lastCardResolved = card;
       addLog(`Equipou ${window.ScoundrelArt.getCardTitle(card)} (${card.rank}♦).`);
+      if (window.ScoundrelAudio) window.ScoundrelAudio.equipWeapon();
       vibrate(25);
+      pulseHudClass('weapon-glow');
     } else if (card.type === 'potion') {
       removeCardFromRoom(cardId);
       g.lastCardResolved = card;
       if (g.potionUsedThisRoom) {
         addLog(`Poção descartada (${card.rank}♥): já usou 1 nesta sala.`);
+        if (window.ScoundrelAudio) window.ScoundrelAudio.cardFlip();
       } else {
         const before = g.hp;
         g.hp = Math.min(MAX_HP, g.hp + card.rank);
         g.potionUsedThisRoom = true;
         addLog(`Bebeu ${window.ScoundrelArt.getCardTitle(card)}: +${g.hp - before} HP.`);
+        if (window.ScoundrelAudio) window.ScoundrelAudio.potion();
       }
       vibrate(20);
     } else if (card.type === 'monster') {
@@ -268,19 +284,16 @@
         dmg = Math.max(0, card.rank - g.weapon.card.rank);
         g.weapon.slain.push(card);
         addLog(`Abateu ${window.ScoundrelArt.getCardTitle(card)} (${card.rank}${suitSymbol(card.suit)}) com arma. Dano: ${dmg}.`);
+        if (window.ScoundrelAudio) window.ScoundrelAudio.slash(dmg > 0);
       } else {
         addLog(`Combateu ${window.ScoundrelArt.getCardTitle(card)} (${card.rank}${suitSymbol(card.suit)}) desarmado. Dano: ${dmg}.`);
+        if (window.ScoundrelAudio) window.ScoundrelAudio.hit();
       }
 
       g.hp -= dmg;
       if (dmg > 0) {
         vibrate([35, 30, 35]);
-        const hud = document.getElementById('hud-section');
-        if (hud) {
-          hud.classList.remove('shake');
-          void hud.offsetWidth;
-          hud.classList.add('shake');
-        }
+        pulseHudClass('shake');
       }
 
       if (g.hp <= 0) {
@@ -318,6 +331,7 @@
       g.room.push(g.deck.shift());
     }
     addLog('Você fugiu! As 4 cartas voltaram ao fundo da masmorra.');
+    if (window.ScoundrelAudio) window.ScoundrelAudio.flee();
     vibrate(25);
     persistState();
     renderAll();
@@ -326,6 +340,7 @@
   function startNewRun(seedText) {
     state.game = createFreshGame(seedText || '');
     hideOverlay('gameover-overlay');
+    if (window.ScoundrelAudio) window.ScoundrelAudio.cardFlip();
     persistState();
     renderAll();
     switchView('dungeon');
@@ -354,6 +369,13 @@
       ? g.weapon.slain.map((m) => `<span class="pill">${rankLabel(m.rank)}${suitSymbol(m.suit)}</span>`).join('')
       : '<span style="color:var(--text-muted);font-size:0.75rem;">Nenhum abate</span>';
 
+    const notchesHtml = g.weapon
+      ? `<div class="weapon-durability">
+           <span style="font-size:0.7rem;color:var(--text-muted);">Ranhuras (${g.weapon.slain.length}):</span>
+           <div class="notch-bar">${g.weapon.slain.length > 0 ? g.weapon.slain.map(() => '<span class="notch blood"></span>').join('') : '<span class="notch"></span>'}</div>
+         </div>`
+      : '';
+
     el.innerHTML = `
       <div class="hud">
         <div class="hero-portrait">${window.ScoundrelArt.getHeroPortraitSvg(g.hp, !!g.weapon)}</div>
@@ -376,6 +398,7 @@
         </div>
         <div class="slain-pills">${slainHtml}</div>
       </div>
+      ${notchesHtml}
     `;
   }
 
@@ -423,12 +446,15 @@
       `;
     }).join('');
 
+    const hintHtml = canFlee ? '<div class="swipe-hint">← Deslize a sala para a esquerda para fugir</div>' : '';
+
     el.innerHTML = `
       <div class="room-controls" style="margin-bottom:10px;">
         <h2 class="serif" style="font-size:1rem;color:var(--accent);">Sala Atual (${g.room.length})</h2>
         <button class="btn btn-sm" type="button" data-action="flee-room" ${canFlee ? '' : 'disabled'}>Fugir da Sala</button>
       </div>
       <div class="room-grid">${cardsHtml || '<p style="grid-column:1/-1;text-align:center;color:var(--text-muted);">Sala vazia.</p>'}</div>
+      ${hintHtml}
     `;
   }
 
@@ -491,7 +517,12 @@
 
   function renderSettings() {
     document.getElementById('opt-haptics').checked = !!state.settings.haptics;
+    const soundEl = document.getElementById('opt-sound');
+    if (soundEl) soundEl.checked = state.settings.sound !== false;
     document.getElementById('opt-confirm-bare').checked = !!state.settings.confirmBarehanded;
+    if (window.ScoundrelAudio) {
+      window.ScoundrelAudio.setEnabled(state.settings.sound !== false);
+    }
   }
 
   function renderAll() {
@@ -708,6 +739,9 @@
     if (action === 'toggle-setting') {
       const key = el.getAttribute('data-key');
       state.settings[key] = !!el.checked;
+      if (key === 'sound' && window.ScoundrelAudio) {
+        window.ScoundrelAudio.setEnabled(!!el.checked);
+      }
       persistState();
     } else if (action === 'filter-history') {
       historyFilter = el.value;
@@ -717,6 +751,29 @@
       el.value = '';
     }
   });
+
+  // Gesto de Swipe na área da sala (deslizar para a esquerda para fugir)
+  (function initRoomSwipe() {
+    let startX = 0;
+    let startY = 0;
+    const roomEl = document.getElementById('room-section');
+    if (!roomEl) return;
+
+    roomEl.addEventListener('touchstart', (e) => {
+      if (e.touches.length !== 1) return;
+      startX = e.touches[0].clientX;
+      startY = e.touches[0].clientY;
+    }, { passive: true });
+
+    roomEl.addEventListener('touchend', (e) => {
+      if (e.changedTouches.length !== 1) return;
+      const dx = e.changedTouches[0].clientX - startX;
+      const dy = e.changedTouches[0].clientY - startY;
+      if (Math.abs(dx) > 90 && Math.abs(dy) < 50 && dx < 0) {
+        fleeRoom();
+      }
+    }, { passive: true });
+  })();
 
   // PWA Install Prompt
   window.addEventListener('beforeinstallprompt', (e) => {
