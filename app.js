@@ -2,7 +2,7 @@
   'use strict';
 
   const STORAGE_KEY = 'scoundrel_chronicles_state_v1';
-  const SCHEMA_VERSION = 4;
+  const SCHEMA_VERSION = 5;
   const XP_THRESHOLDS = [25, 55, 90];
 
   const CLASS_INFO = {
@@ -94,8 +94,8 @@
   }
 
   function createFreshGame(seedText, mode, heroClass) {
-    const useMode = mode || 'classic';
-    const useClass = heroClass || 'rogue';
+    const useMode = mode === 'chronicles' ? 'chronicles' : 'classic';
+    const useClass = CLASS_INFO[heroClass] ? heroClass : 'rogue';
     const maxHp = useMode === 'chronicles' ? (CLASS_INFO[useClass]?.maxHp || 20) : 20;
     const deck = shuffleDeck(buildDeck(), seedText || '');
     const room = [];
@@ -545,10 +545,10 @@
     renderAll();
   }
 
-  function startNewRun(seedText) {
+  function startNewRun(seedText, overrideMode) {
     const modeEl = document.getElementById('opt-mode');
     const classEl = document.getElementById('opt-class');
-    const selectedMode = modeEl ? modeEl.value : (state.settings.mode || 'classic');
+    const selectedMode = overrideMode || (modeEl ? modeEl.value : (state.settings.mode || 'classic'));
     const selectedClass = classEl ? classEl.value : (state.settings.heroClass || 'rogue');
 
     state.settings.mode = selectedMode;
@@ -571,6 +571,20 @@
       fn();
     } catch (err) {
       showRuntimeError(`Falha ao renderizar ${name}: ${err.message}`);
+    }
+  }
+
+  function renderModeBadge() {
+    const label = document.getElementById('active-mode-label');
+    const btn = document.getElementById('quick-mode-btn');
+    const isChron = state.game.mode === 'chronicles';
+    if (label) {
+      label.textContent = isChron
+        ? `Crônicas (${CLASS_INFO[state.game.heroClass]?.name || 'Ladino'})`
+        : 'Clássico';
+    }
+    if (btn) {
+      btn.textContent = isChron ? 'Mudar p/ Clássico' : 'Jogar Crônicas';
     }
   }
 
@@ -815,6 +829,7 @@
   }
 
   function renderAll() {
+    safeRender(renderModeBadge, 'Modo');
     safeRender(renderHud, 'HUD');
     safeRender(renderRoom, 'Sala');
     safeRender(renderLogs, 'Diário');
@@ -949,6 +964,11 @@
     const action = actionEl.getAttribute('data-action');
 
     switch (action) {
+      case 'quick-toggle-mode': {
+        const nextMode = state.game.mode === 'chronicles' ? 'classic' : 'chronicles';
+        startNewRun('', nextMode);
+        break;
+      }
       case 'new-run':
         startNewRun('');
         break;
