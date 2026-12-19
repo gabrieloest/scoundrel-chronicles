@@ -16,7 +16,7 @@
     <header class="app-header">
       <div class="brand">
         <h1>Scoundrel Chronicles</h1>
-        <span>Masmorra de 44 Cartas • Offline-First</span>
+        <span>v5 • Masmorra de 44 Cartas</span>
       </div>
       <div class="header-actions">
         <button id="install-btn" type="button" aria-label="Instalar aplicativo">Instalar</button>
@@ -26,6 +26,10 @@
 
     <!-- ABA 1: MASMORRA -->
     <main id="view-dungeon" class="view active" aria-label="Masmorra">
+      <section class="panel" style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;">
+        <span style="font-size:0.78rem;color:var(--text-muted);">Modo atual: <strong id="active-mode-label" style="color:var(--accent);">Clássico</strong></span>
+        <button class="btn btn-sm" type="button" data-action="quick-toggle-mode" id="quick-mode-btn">Jogar Crônicas</button>
+      </section>
       <section id="hud-section" class="panel"></section>
       <section id="room-section" class="panel"></section>
       <section id="log-section" class="panel">
