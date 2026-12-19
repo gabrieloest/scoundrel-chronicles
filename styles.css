@@ -15,7 +15,7 @@
   --danger: #ef4444;
   --radius: 14px;
   --radius-sm: 10px;
-  --nav-height: 68px;
+  --nav-height: 62px;
 }
 
 *,
@@ -34,7 +34,7 @@ body {
     radial-gradient(circle at 50% 100%, rgba(157, 78, 221, 0.08), transparent 55%);
   color: var(--text);
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  line-height: 1.45;
+  line-height: 1.38;
   -webkit-font-smoothing: antialiased;
   min-height: 100dvh;
 }
@@ -56,19 +56,19 @@ select {
   max-width: 520px;
   margin: 0 auto;
   min-height: 100dvh;
-  padding: env(safe-area-inset-top) 12px calc(var(--nav-height) + env(safe-area-inset-bottom) + 18px);
+  padding: env(safe-area-inset-top) 10px calc(var(--nav-height) + env(safe-area-inset-bottom) + 12px);
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 8px;
 }
 
-/* Header */
+/* Header compacto */
 .app-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 12px 4px 6px;
+  gap: 8px;
+  padding: 8px 2px 4px;
   border-bottom: 1px solid var(--border);
 }
 
@@ -78,21 +78,21 @@ select {
 }
 
 .brand h1 {
-  font-size: 1.25rem;
+  font-size: 1.1rem;
   color: var(--accent);
 }
 
 .brand span {
-  font-size: 0.72rem;
+  font-size: 0.65rem;
   color: var(--text-muted);
   text-transform: uppercase;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.08em;
 }
 
 .header-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
 }
 
 #install-btn {
@@ -101,8 +101,8 @@ select {
   color: #0d0d10;
   border: none;
   border-radius: 999px;
-  padding: 6px 12px;
-  font-size: 0.78rem;
+  padding: 5px 10px;
+  font-size: 0.75rem;
   font-weight: 700;
   cursor: pointer;
 }
@@ -112,8 +112,8 @@ select {
   color: var(--text);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  padding: 10px 14px;
-  font-size: 0.88rem;
+  padding: 8px 12px;
+  font-size: 0.85rem;
   font-weight: 600;
   cursor: pointer;
   transition: transform 0.12s ease, border-color 0.15s ease, background 0.15s ease;
@@ -141,15 +141,15 @@ select {
 }
 
 .btn-sm {
-  padding: 6px 10px;
-  font-size: 0.78rem;
+  padding: 5px 9px;
+  font-size: 0.74rem;
 }
 
 /* Views */
 .view {
   display: none;
   flex-direction: column;
-  gap: 12px;
+  gap: 8px;
 }
 
 .view.active {
@@ -160,21 +160,31 @@ select {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 12px;
+  padding: 9px 10px;
 }
 
-/* HUD */
+/* HUD Fixo no Topo (Sticky) */
+#hud-section {
+  position: sticky;
+  top: env(safe-area-inset-top, 0px);
+  z-index: 40;
+  background: rgba(23, 22, 27, 0.96);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+  padding: 8px 10px;
+}
+
 .hud {
   display: grid;
-  grid-template-columns: 62px 1fr;
-  gap: 12px;
+  grid-template-columns: 44px 1fr;
+  gap: 8px;
   align-items: center;
 }
 
 .hero-portrait {
-  width: 62px;
-  height: 62px;
-  border-radius: 12px;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
   overflow: hidden;
 }
 
@@ -187,20 +197,20 @@ select {
 .hud-stats {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 3px;
 }
 
 .hud-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  font-size: 0.85rem;
+  gap: 6px;
+  font-size: 0.78rem;
 }
 
 .hp-bar {
   width: 100%;
-  height: 8px;
+  height: 7px;
   background: var(--elevated);
   border-radius: 999px;
   overflow: hidden;
@@ -217,9 +227,9 @@ select {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 2px 8px;
+  padding: 1px 7px;
   border-radius: 999px;
-  font-size: 0.72rem;
+  font-size: 0.68rem;
   font-weight: 700;
   border: 1px solid var(--border);
   background: var(--elevated);
@@ -242,33 +252,33 @@ select {
 }
 
 .weapon-tray {
-  margin-top: 10px;
-  padding-top: 10px;
+  margin-top: 6px;
+  padding-top: 6px;
   border-top: 1px solid rgba(255, 255, 255, 0.08);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  font-size: 0.82rem;
+  gap: 6px;
+  font-size: 0.76rem;
 }
 
 .slain-pills {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: 3px;
   justify-content: flex-end;
 }
 
 .pill {
-  padding: 2px 6px;
-  border-radius: 6px;
-  font-size: 0.72rem;
+  padding: 1px 5px;
+  border-radius: 5px;
+  font-size: 0.68rem;
   font-weight: 700;
   background: var(--elevated);
   border: 1px solid rgba(255, 255, 255, 0.12);
 }
 
-/* Room Grid */
+/* Room Grid compacto */
 .room-controls {
   display: flex;
   align-items: center;
@@ -279,17 +289,17 @@ select {
 .room-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
-  gap: 10px;
+  gap: 8px;
 }
 
 .card-tile {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 10px;
+  padding: 7px 8px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
   position: relative;
   transition: transform 0.15s ease, box-shadow 0.2s ease;
 }
@@ -300,7 +310,7 @@ select {
 .card-tile.suit-H { border-color: rgba(225, 29, 72, 0.65); }
 
 .card-tile.carried {
-  box-shadow: 0 0 0 2px var(--accent), 0 0 18px rgba(212, 168, 67, 0.28);
+  box-shadow: 0 0 0 2px var(--accent), 0 0 14px rgba(212, 168, 67, 0.28);
 }
 
 .card-tile.hidden-card {
@@ -311,18 +321,18 @@ select {
 
 .card-back {
   flex: 1;
-  min-height: 140px;
+  min-height: 112px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 4px;
   color: var(--accent);
   text-align: center;
 }
 
 .card-back-rune {
-  font-size: 2.2rem;
+  font-size: 1.8rem;
   font-family: Georgia, serif;
   opacity: 0.85;
 }
@@ -332,7 +342,7 @@ select {
   align-items: center;
   justify-content: space-between;
   font-weight: 700;
-  font-size: 0.95rem;
+  font-size: 0.86rem;
 }
 
 .suit-S .card-top { color: #c084fc; }
@@ -343,7 +353,7 @@ select {
 .card-art {
   width: 100%;
   aspect-ratio: 1 / 1;
-  max-height: 112px;
+  max-height: 72px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -356,15 +366,15 @@ select {
 }
 
 .card-title {
-  font-size: 0.78rem;
+  font-size: 0.74rem;
   color: var(--text);
   font-weight: 600;
   text-align: center;
-  min-height: 1.1em;
+  min-height: 1.05em;
 }
 
 .card-meta {
-  font-size: 0.7rem;
+  font-size: 0.66rem;
   color: var(--text-muted);
   text-align: center;
 }
@@ -372,17 +382,17 @@ select {
 .card-actions {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 4px;
   margin-top: auto;
 }
 
 .log-box {
-  font-size: 0.8rem;
+  font-size: 0.78rem;
   color: var(--text-muted);
   display: flex;
   flex-direction: column;
   gap: 4px;
-  max-height: 120px;
+  max-height: 110px;
   overflow-y: auto;
 }
 
@@ -530,7 +540,7 @@ select {
   border-top: 1px solid var(--border);
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+  padding: 5px 8px calc(5px + env(safe-area-inset-bottom));
   z-index: 50;
 }
 
@@ -541,10 +551,10 @@ select {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 3px;
-  padding: 6px 4px;
+  gap: 2px;
+  padding: 5px 4px;
   border-radius: 10px;
-  font-size: 0.7rem;
+  font-size: 0.68rem;
   font-weight: 600;
   cursor: pointer;
 }
@@ -633,7 +643,7 @@ select {
   display: flex;
   align-items: center;
   gap: 6px;
-  margin-top: 6px;
+  margin-top: 4px;
 }
 
 .notch-bar {
@@ -643,7 +653,7 @@ select {
 }
 
 .notch {
-  height: 5px;
+  height: 4px;
   flex: 1;
   border-radius: 3px;
   background: rgba(56, 189, 248, 0.25);
@@ -656,17 +666,17 @@ select {
 }
 
 .swipe-hint {
-  font-size: 0.7rem;
+  font-size: 0.66rem;
   color: var(--text-muted);
   text-align: center;
-  margin-top: 8px;
+  margin-top: 6px;
   opacity: 0.8;
 }
 
 /* Fase 2: Classes & XP */
 .xp-bar {
   width: 100%;
-  height: 5px;
+  height: 4px;
   background: var(--elevated);
   border-radius: 999px;
   overflow: hidden;
@@ -680,30 +690,30 @@ select {
 }
 
 .class-bar {
-  margin-top: 8px;
-  padding-top: 8px;
+  margin-top: 5px;
+  padding-top: 5px;
   border-top: 1px dashed rgba(212, 168, 67, 0.25);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  font-size: 0.78rem;
+  gap: 6px;
+  font-size: 0.72rem;
 }
 
 /* Fase 1: Tocha & Andar */
 .torch-row {
-  margin-top: 8px;
-  padding-top: 8px;
+  margin-top: 5px;
+  padding-top: 5px;
   border-top: 1px solid rgba(255, 255, 255, 0.08);
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  font-size: 0.76rem;
+  gap: 3px;
+  font-size: 0.7rem;
 }
 
 .torch-bar {
   width: 100%;
-  height: 6px;
+  height: 5px;
   background: var(--elevated);
   border-radius: 999px;
   overflow: hidden;
