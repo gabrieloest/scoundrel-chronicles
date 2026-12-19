@@ -546,7 +546,15 @@
   }
 
   function startNewRun(seedText) {
-    state.game = createFreshGame(seedText || '', state.settings.mode, state.settings.heroClass);
+    const modeEl = document.getElementById('opt-mode');
+    const classEl = document.getElementById('opt-class');
+    const selectedMode = modeEl ? modeEl.value : (state.settings.mode || 'classic');
+    const selectedClass = classEl ? classEl.value : (state.settings.heroClass || 'rogue');
+
+    state.settings.mode = selectedMode;
+    state.settings.heroClass = selectedClass;
+
+    state.game = createFreshGame(seedText || '', selectedMode, selectedClass);
     hideOverlay('gameover-overlay');
     hideOverlay('event-overlay');
     hideOverlay('blessing-overlay');
