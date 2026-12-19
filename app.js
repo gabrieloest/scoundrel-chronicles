@@ -1,0 +1,765 @@
+(function () {
+  'use strict';
+
+  const STORAGE_KEY = 'scoundrel_chronicles_state_v1';
+  const SCHEMA_VERSION = 1;
+  const MAX_HP = 20;
+
+  let deferredInstallPrompt = null;
+  let isUnlocked = false;
+  let historyFilter = 'all';
+
+  function defaultSettings() {
+    return {
+      haptics: true,
+      confirmBarehanded: true,
+      onboardingDone: false,
+      pinHash: null
+    };
+  }
+
+  function defaultState() {
+    return {
+      version: SCHEMA_VERSION,
+      settings: defaultSettings(),
+      history: [],
+      game: createFreshGame('')
+    };
+  }
+
+  function hashString(str) {
+    let h = 2166136261;
+    for (let i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return (h >>> 0);
+  }
+
+  function mulberry32(seed) {
+    let a = seed >>> 0;
+    return function () {
+      a |= 0;
+      a = (a + 0x6d2b79f5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function buildDeck() {
+    const deck = [];
+    // Monstros: Espadas (S) e Paus (C) de 2 a 14 (A)
+    ['S', 'C'].forEach((suit) => {
+      for (let rank = 2; rank <= 14; rank++) {
+        deck.push({ id: `${suit}-${rank}`, suit, rank, type: 'monster' });
+      }
+    });
+    // Armas: Ouros (D) de 2 a 10
+    for (let rank = 2; rank <= 10; rank++) {
+      deck.push({ id: `D-${rank}`, suit: 'D', rank, type: 'weapon' });
+    }
+    // Poções: Copas (H) de 2 a 10
+    for (let rank = 2; rank <= 10; rank++) {
+      deck.push({ id: `H-${rank}`, suit: 'H', rank, type: 'potion' });
+    }
+    return deck;
+  }
+
+  function shuffleDeck(deck, seedText) {
+    const arr = deck.slice();
+    const rng = seedText ? mulberry32(hashString(seedText)) : Math.random;
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      const tmp = arr[i];
+      arr[i] = arr[j];
+      arr[j] = tmp;
+    }
+    return arr;
+  }
+
+  function createFreshGame(seedText) {
+    const deck = shuffleDeck(buildDeck(), seedText || '');
+    const room = [];
+    while (room.length < 4 && deck.length > 0) {
+      room.push(deck.shift());
+    }
+    return {
+      deck,
+      room,
+      carriedCardId: null,
+      hp: MAX_HP,
+      weapon: null, // { card, slain: [] }
+      potionUsedThisRoom: false,
+      fledLastRoom: false,
+      roomsCleared: 0,
+      lastCardResolved: null,
+      status: 'playing', // 'playing' | 'victory' | 'defeat'
+      score: 0,
+      seed: seedText || '',
+      logs: ['Você desce para o abismo. Escolha 3 cartas ou fuja da sala.'],
+      startedAt: new Date().toISOString()
+    };
+  }
+
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return defaultState();
+      const parsed = JSON.parse(raw);
+      const base = defaultState();
+      return {
+        version: SCHEMA_VERSION,
+        settings: Object.assign(base.settings, parsed.settings || {}),
+        history: Array.isArray(parsed.history) ? parsed.history : [],
+        game: parsed.game && Array.isArray(parsed.game.deck) ? Object.assign(base.game, parsed.game) : base.game
+      };
+    } catch (err) {
+      return defaultState();
+    }
+  }
+
+  let state = loadState();
+
+  function persistState() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch (err) {
+      showRuntimeError('Não foi possível salvar no armazenamento local: ' + err.message);
+    }
+  }
+
+  function vibrate(ms) {
+    if (state.settings.haptics && navigator.vibrate) {
+      try { navigator.vibrate(ms); } catch (_) {}
+    }
+  }
+
+  function suitSymbol(suit) {
+    return suit === 'S' ? '♠' : suit === 'C' ? '♣' : suit === 'D' ? '♦' : '♥';
+  }
+
+  function rankLabel(rank) {
+    if (rank === 11) return 'J';
+    if (rank === 12) return 'Q';
+    if (rank === 13) return 'K';
+    if (rank === 14) return 'A';
+    return String(rank);
+  }
+
+  function addLog(msg) {
+    state.game.logs.unshift(msg);
+    if (state.game.logs.length > 25) state.game.logs.length = 25;
+  }
+
+  function weaponLimit(weapon) {
+    if (!weapon || !weapon.slain || weapon.slain.length === 0) return Infinity;
+    return weapon.slain[weapon.slain.length - 1].rank;
+  }
+
+  function canUseWeaponOn(weapon, monster) {
+    if (!weapon) return false;
+    return monster.rank <= weaponLimit(weapon);
+  }
+
+  function remainingMonstersSum(game) {
+    const all = game.deck.concat(game.room);
+    return all.reduce((sum, c) => (c.type === 'monster' ? sum + c.rank : sum), 0);
+  }
+
+  function finalizeGame(status) {
+    const g = state.game;
+    g.status = status;
+    if (status === 'defeat') {
+      g.score = g.hp - remainingMonstersSum(g);
+      addLog(`Derrota! Pontuação final: ${g.score}.`);
+    } else {
+      let score = g.hp;
+      if (g.hp === MAX_HP && g.lastCardResolved && g.lastCardResolved.type === 'potion') {
+        score += g.lastCardResolved.rank;
+      }
+      g.score = score;
+      addLog(`Vitória! Masmorra limpa com ${g.score} pontos.`);
+    }
+
+    state.history.unshift({
+      id: Date.now(),
+      date: new Date().toISOString(),
+      status,
+      score: g.score,
+      hp: g.hp,
+      roomsCleared: g.roomsCleared,
+      seed: g.seed || 'aleatório'
+    });
+    if (state.history.length > 100) state.history.length = 100;
+
+    persistState();
+    showGameOverOverlay();
+  }
+
+  function advanceRoomIfNeeded() {
+    const g = state.game;
+    if (g.status !== 'playing') return;
+
+    if (g.room.length === 0 && g.deck.length === 0) {
+      finalizeGame('victory');
+      return;
+    }
+
+    if (g.room.length <= 1 && g.deck.length > 0) {
+      g.carriedCardId = g.room.length === 1 ? g.room[0].id : null;
+      g.roomsCleared += 1;
+      g.potionUsedThisRoom = false;
+      g.fledLastRoom = false;
+      while (g.room.length < 4 && g.deck.length > 0) {
+        g.room.push(g.deck.shift());
+      }
+      addLog(`Nova sala (${g.room.length} cartas).`);
+    }
+  }
+
+  function removeCardFromRoom(cardId) {
+    const g = state.game;
+    const idx = g.room.findIndex((c) => c.id === cardId);
+    if (idx === -1) return null;
+    const [card] = g.room.splice(idx, 1);
+    if (g.carriedCardId === cardId) g.carriedCardId = null;
+    return card;
+  }
+
+  function resolveCard(cardId, useWeapon) {
+    const g = state.game;
+    if (g.status !== 'playing') return;
+    const card = g.room.find((c) => c.id === cardId);
+    if (!card) return;
+
+    if (card.type === 'weapon') {
+      removeCardFromRoom(cardId);
+      g.weapon = { card, slain: [] };
+      g.lastCardResolved = card;
+      addLog(`Equipou ${window.ScoundrelArt.getCardTitle(card)} (${card.rank}♦).`);
+      vibrate(25);
+    } else if (card.type === 'potion') {
+      removeCardFromRoom(cardId);
+      g.lastCardResolved = card;
+      if (g.potionUsedThisRoom) {
+        addLog(`Poção descartada (${card.rank}♥): já usou 1 nesta sala.`);
+      } else {
+        const before = g.hp;
+        g.hp = Math.min(MAX_HP, g.hp + card.rank);
+        g.potionUsedThisRoom = true;
+        addLog(`Bebeu ${window.ScoundrelArt.getCardTitle(card)}: +${g.hp - before} HP.`);
+      }
+      vibrate(20);
+    } else if (card.type === 'monster') {
+      const allowed = useWeapon && canUseWeaponOn(g.weapon, card);
+      if (!allowed && useWeapon) return;
+
+      if (!useWeapon && g.weapon && state.settings.confirmBarehanded) {
+        const ok = window.confirm(`Enfrentar ${window.ScoundrelArt.getCardTitle(card)} (${card.rank}) DESARMADO e receber ${card.rank} de dano?`);
+        if (!ok) return;
+      }
+
+      removeCardFromRoom(cardId);
+      g.lastCardResolved = card;
+
+      let dmg = card.rank;
+      if (allowed) {
+        dmg = Math.max(0, card.rank - g.weapon.card.rank);
+        g.weapon.slain.push(card);
+        addLog(`Abateu ${window.ScoundrelArt.getCardTitle(card)} (${card.rank}${suitSymbol(card.suit)}) com arma. Dano: ${dmg}.`);
+      } else {
+        addLog(`Combateu ${window.ScoundrelArt.getCardTitle(card)} (${card.rank}${suitSymbol(card.suit)}) desarmado. Dano: ${dmg}.`);
+      }
+
+      g.hp -= dmg;
+      if (dmg > 0) {
+        vibrate([35, 30, 35]);
+        const hud = document.getElementById('hud-section');
+        if (hud) {
+          hud.classList.remove('shake');
+          void hud.offsetWidth;
+          hud.classList.add('shake');
+        }
+      }
+
+      if (g.hp <= 0) {
+        finalizeGame('defeat');
+        renderAll();
+        return;
+      }
+    }
+
+    advanceRoomIfNeeded();
+    persistState();
+    renderAll();
+  }
+
+  function fleeRoom() {
+    const g = state.game;
+    if (g.status !== 'playing') return;
+    if (g.fledLastRoom) {
+      addLog('Você não pode fugir de duas salas seguidas!');
+      renderLogs();
+      return;
+    }
+    if (g.room.length !== 4) {
+      addLog('Só é possível fugir com as 4 cartas ainda na sala.');
+      renderLogs();
+      return;
+    }
+    while (g.room.length > 0) {
+      g.deck.push(g.room.shift());
+    }
+    g.carriedCardId = null;
+    g.fledLastRoom = true;
+    g.potionUsedThisRoom = false;
+    while (g.room.length < 4 && g.deck.length > 0) {
+      g.room.push(g.deck.shift());
+    }
+    addLog('Você fugiu! As 4 cartas voltaram ao fundo da masmorra.');
+    vibrate(25);
+    persistState();
+    renderAll();
+  }
+
+  function startNewRun(seedText) {
+    state.game = createFreshGame(seedText || '');
+    hideOverlay('gameover-overlay');
+    persistState();
+    renderAll();
+    switchView('dungeon');
+  }
+
+  // Renderers
+  function safeRender(fn, name) {
+    try {
+      fn();
+    } catch (err) {
+      showRuntimeError(`Falha ao renderizar ${name}: ${err.message}`);
+    }
+  }
+
+  function renderHud() {
+    const g = state.game;
+    const el = document.getElementById('hud-section');
+    const hpPct = Math.max(0, Math.min(100, (g.hp / MAX_HP) * 100));
+    const lim = weaponLimit(g.weapon);
+    const limText = !g.weapon ? '—' : lim === Infinity ? 'Sem limite' : `≤ ${lim}`;
+    const fleeBadge = g.fledLastRoom
+      ? '<span class="badge warn">Fuga bloqueada</span>'
+      : '<span class="badge ok">Pode fugir</span>';
+
+    const slainHtml = g.weapon && g.weapon.slain.length > 0
+      ? g.weapon.slain.map((m) => `<span class="pill">${rankLabel(m.rank)}${suitSymbol(m.suit)}</span>`).join('')
+      : '<span style="color:var(--text-muted);font-size:0.75rem;">Nenhum abate</span>';
+
+    el.innerHTML = `
+      <div class="hud">
+        <div class="hero-portrait">${window.ScoundrelArt.getHeroPortraitSvg(g.hp, !!g.weapon)}</div>
+        <div class="hud-stats">
+          <div class="hud-row">
+            <strong>Vida: ${g.hp} / ${MAX_HP}</strong>
+            ${fleeBadge}
+          </div>
+          <div class="hp-bar"><div class="hp-fill" style="width:${hpPct}%"></div></div>
+          <div class="hud-row" style="font-size:0.76rem;color:var(--text-muted);">
+            <span>Masmorra: ${g.deck.length} cartas</span>
+            <span>Salas: ${g.roomsCleared}</span>
+          </div>
+        </div>
+      </div>
+      <div class="weapon-tray">
+        <div>
+          <strong style="color:var(--weapon);">Arma:</strong>
+          ${g.weapon ? `${g.weapon.card.rank}♦ (limite ${limText})` : 'Desarmado'}
+        </div>
+        <div class="slain-pills">${slainHtml}</div>
+      </div>
+    `;
+  }
+
+  function renderRoom() {
+    const g = state.game;
+    const el = document.getElementById('room-section');
+    const canFlee = g.status === 'playing' && !g.fledLastRoom && g.room.length === 4;
+
+    const cardsHtml = g.room.map((card) => {
+      const carried = g.carriedCardId === card.id ? ' carried' : '';
+      const title = window.ScoundrelArt.getCardTitle(card);
+      const art = window.ScoundrelArt.getCardSvg(card);
+      let meta = '';
+      let actions = '';
+
+      if (card.type === 'monster') {
+        const wAllowed = canUseWeaponOn(g.weapon, card);
+        const wDmg = wAllowed ? Math.max(0, card.rank - g.weapon.card.rank) : card.rank;
+        meta = `Dano base: ${card.rank}`;
+        if (wAllowed) {
+          actions += `<button class="btn btn-primary btn-sm" type="button" data-action="play-weapon" data-card-id="${card.id}">Usar arma (dano ${wDmg})</button>`;
+        } else if (g.weapon) {
+          meta += ` • Acima do limite (${weaponLimit(g.weapon)})`;
+        }
+        actions += `<button class="btn btn-danger btn-sm" type="button" data-action="play-bare" data-card-id="${card.id}">Desarmado (dano ${card.rank})</button>`;
+      } else if (card.type === 'weapon') {
+        meta = `Reduz dano em ${card.rank}`;
+        actions = `<button class="btn btn-primary btn-sm" type="button" data-action="play-bare" data-card-id="${card.id}">Equipar ${card.rank}♦</button>`;
+      } else {
+        meta = g.potionUsedThisRoom ? 'Já usou poção (descarta)' : `Cura até +${card.rank} HP`;
+        actions = `<button class="btn btn-sm" type="button" data-action="play-bare" data-card-id="${card.id}">${g.potionUsedThisRoom ? 'Descartar' : 'Beber'} ${card.rank}♥</button>`;
+      }
+
+      return `
+        <article class="card-tile suit-${card.suit}${carried}">
+          <div class="card-top">
+            <span>${rankLabel(card.rank)}${suitSymbol(card.suit)}</span>
+            <span>${card.rank}</span>
+          </div>
+          <div class="card-art">${art}</div>
+          <div class="card-title">${title}</div>
+          <div class="card-meta">${meta}</div>
+          <div class="card-actions">${actions}</div>
+        </article>
+      `;
+    }).join('');
+
+    el.innerHTML = `
+      <div class="room-controls" style="margin-bottom:10px;">
+        <h2 class="serif" style="font-size:1rem;color:var(--accent);">Sala Atual (${g.room.length})</h2>
+        <button class="btn btn-sm" type="button" data-action="flee-room" ${canFlee ? '' : 'disabled'}>Fugir da Sala</button>
+      </div>
+      <div class="room-grid">${cardsHtml || '<p style="grid-column:1/-1;text-align:center;color:var(--text-muted);">Sala vazia.</p>'}</div>
+    `;
+  }
+
+  function renderLogs() {
+    const el = document.getElementById('log-list');
+    el.innerHTML = state.game.logs.map((l) => `<div class="log-entry">${l}</div>`).join('');
+  }
+
+  function renderCompendium() {
+    const el = document.getElementById('compendium-gallery');
+    const samples = [
+      { suit: 'S', rank: 2 }, { suit: 'C', rank: 6 }, { suit: 'S', rank: 10 }, { suit: 'S', rank: 14 },
+      { suit: 'D', rank: 3 }, { suit: 'D', rank: 7 }, { suit: 'D', rank: 10 },
+      { suit: 'H', rank: 3 }, { suit: 'H', rank: 10 }
+    ];
+    el.innerHTML = samples.map((c) => `
+      <div class="comp-card">
+        ${window.ScoundrelArt.getCardSvg(c)}
+        <div><strong>${rankLabel(c.rank)}${suitSymbol(c.suit)}</strong></div>
+        <div style="color:var(--text-muted);">${window.ScoundrelArt.getCardTitle(c)}</div>
+      </div>
+    `).join('');
+  }
+
+  function renderChronicles() {
+    const h = state.history;
+    const wins = h.filter((r) => r.status === 'victory').length;
+    const best = h.length ? Math.max(...h.map((r) => r.score)) : 0;
+    const rate = h.length ? Math.round((wins / h.length) * 100) : 0;
+
+    document.getElementById('chronicles-kpis').innerHTML = `
+      <div class="kpi"><strong>${h.length}</strong><span>Partidas</span></div>
+      <div class="kpi"><strong>${wins}</strong><span>Vitórias</span></div>
+      <div class="kpi"><strong>${rate}%</strong><span>Taxa de Vitória</span></div>
+      <div class="kpi"><strong>${best}</strong><span>Melhor Pontuação</span></div>
+    `;
+
+    const filtered = historyFilter === 'all' ? h : h.filter((r) => r.status === historyFilter);
+    const listEl = document.getElementById('history-list');
+    if (filtered.length === 0) {
+      listEl.innerHTML = '<p style="color:var(--text-muted);font-size:0.84rem;text-align:center;">Nenhuma run registrada neste filtro.</p>';
+      return;
+    }
+    listEl.innerHTML = filtered.map((r) => {
+      const dateStr = new Date(r.date).toLocaleDateString('pt-BR');
+      const badge = r.status === 'victory'
+        ? '<span class="badge ok">Vitória</span>'
+        : '<span class="badge warn">Derrota</span>';
+      return `
+        <div class="history-item">
+          <div>
+            <div>${badge} <strong style="margin-left:6px;">${r.score} pts</strong></div>
+            <div style="font-size:0.74rem;color:var(--text-muted);margin-top:3px;">${dateStr} • Salas: ${r.roomsCleared} • Seed: ${r.seed}</div>
+          </div>
+          <div style="font-size:0.8rem;color:var(--text-muted);">HP: ${r.hp}</div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function renderSettings() {
+    document.getElementById('opt-haptics').checked = !!state.settings.haptics;
+    document.getElementById('opt-confirm-bare').checked = !!state.settings.confirmBarehanded;
+  }
+
+  function renderAll() {
+    safeRender(renderHud, 'HUD');
+    safeRender(renderRoom, 'Sala');
+    safeRender(renderLogs, 'Diário');
+    safeRender(renderCompendium, 'Compêndio');
+    safeRender(renderChronicles, 'Crônicas');
+    safeRender(renderSettings, 'Ajustes');
+  }
+
+  function switchView(viewName) {
+    document.querySelectorAll('.view').forEach((v) => v.classList.remove('active'));
+    document.querySelectorAll('.nav-btn').forEach((b) => b.classList.remove('active'));
+    const targetView = document.getElementById(`view-${viewName}`);
+    const targetBtn = document.querySelector(`.nav-btn[data-view="${viewName}"]`);
+    if (targetView) targetView.classList.add('active');
+    if (targetBtn) targetBtn.classList.add('active');
+  }
+
+  function showOverlay(id) {
+    const el = document.getElementById(id);
+    if (el) el.classList.add('active');
+  }
+
+  function hideOverlay(id) {
+    const el = document.getElementById(id);
+    if (el) el.classList.remove('active');
+  }
+
+  function showGameOverOverlay() {
+    const g = state.game;
+    document.getElementById('go-title').textContent = g.status === 'victory' ? 'Masmorra Conquistada!' : 'Você Sucumbiu...';
+    document.getElementById('go-desc').textContent = g.status === 'victory'
+      ? `Você sobreviveu com ${g.hp} de Vida após limpar todas as 44 cartas.`
+      : `Os monstros restantes cobraram seu preço no abismo.`;
+    document.getElementById('go-score').textContent = `Pontuação: ${g.score}`;
+    showOverlay('gameover-overlay');
+  }
+
+  function showRuntimeError(msg) {
+    const box = document.getElementById('runtime-error-box');
+    const txt = document.getElementById('runtime-error-msg');
+    if (box && txt) {
+      txt.textContent = msg;
+      box.style.display = 'block';
+    }
+  }
+
+  // Crypto helpers (PIN + AES-GCM backup)
+  async function sha256Hex(text) {
+    if (window.crypto && window.crypto.subtle) {
+      const data = new TextEncoder().encode(text);
+      const buf = await window.crypto.subtle.digest('SHA-256', data);
+      return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
+    }
+    return 'fallback-' + hashString(text).toString(16);
+  }
+
+  async function deriveAesKey(password, salt) {
+    const enc = new TextEncoder();
+    const keyMat = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveKey']);
+    return crypto.subtle.deriveKey(
+      { name: 'PBKDF2', salt, iterations: 100000, hash: 'SHA-256' },
+      keyMat,
+      { name: 'AES-GCM', length: 256 },
+      false,
+      ['encrypt', 'decrypt']
+    );
+  }
+
+  async function exportBackup() {
+    const pass = (document.getElementById('backup-pass').value || '').trim();
+    const json = JSON.stringify(state);
+    let payload = json;
+    if (pass && window.crypto && window.crypto.subtle) {
+      const salt = crypto.getRandomValues(new Uint8Array(16));
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const key = await deriveAesKey(pass, salt);
+      const cipher = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(json));
+      payload = JSON.stringify({
+        encrypted: true,
+        salt: btoa(String.fromCharCode(...salt)),
+        iv: btoa(String.fromCharCode(...iv)),
+        data: btoa(String.fromCharCode(...new Uint8Array(cipher)))
+      });
+    }
+    const blob = new Blob([payload], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `scoundrel-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }
+
+  async function importBackup(file) {
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      let imported = parsed;
+      if (parsed.encrypted) {
+        const pass = (document.getElementById('backup-pass').value || '').trim() || window.prompt('Digite a senha do backup:');
+        if (!pass) return;
+        const salt = Uint8Array.from(atob(parsed.salt), (c) => c.charCodeAt(0));
+        const iv = Uint8Array.from(atob(parsed.iv), (c) => c.charCodeAt(0));
+        const data = Uint8Array.from(atob(parsed.data), (c) => c.charCodeAt(0));
+        const key = await deriveAesKey(pass, salt);
+        const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, data);
+        imported = JSON.parse(new TextDecoder().decode(plain));
+      }
+      if (imported && imported.game) {
+        state = Object.assign(defaultState(), imported);
+        persistState();
+        renderAll();
+        alert('Backup importado com sucesso!');
+      }
+    } catch (err) {
+      alert('Falha ao importar backup: ' + err.message);
+    }
+  }
+
+  // Event Delegation
+  document.addEventListener('click', async (event) => {
+    const viewBtn = event.target.closest('[data-view]');
+    if (viewBtn) {
+      switchView(viewBtn.getAttribute('data-view'));
+      return;
+    }
+
+    const actionEl = event.target.closest('[data-action]');
+    if (!actionEl) return;
+    const action = actionEl.getAttribute('data-action');
+
+    switch (action) {
+      case 'new-run':
+        startNewRun('');
+        break;
+      case 'new-seeded-run':
+        startNewRun((document.getElementById('seed-input').value || '').trim());
+        break;
+      case 'play-weapon':
+        resolveCard(actionEl.getAttribute('data-card-id'), true);
+        break;
+      case 'play-bare':
+        resolveCard(actionEl.getAttribute('data-card-id'), false);
+        break;
+      case 'flee-room':
+        fleeRoom();
+        break;
+      case 'dismiss-onboarding':
+        state.settings.onboardingDone = true;
+        persistState();
+        hideOverlay('onboarding-overlay');
+        break;
+      case 'save-pin': {
+        const pin = (document.getElementById('pin-input').value || '').trim();
+        if (!/^\d{4}$/.test(pin)) {
+          alert('Informe exatamente 4 dígitos numéricos.');
+          return;
+        }
+        state.settings.pinHash = await sha256Hex(pin);
+        isUnlocked = true;
+        document.getElementById('pin-input').value = '';
+        persistState();
+        alert('PIN ativado com sucesso.');
+        break;
+      }
+      case 'remove-pin':
+        state.settings.pinHash = null;
+        persistState();
+        alert('PIN removido.');
+        break;
+      case 'unlock-pin': {
+        const entered = (document.getElementById('pin-unlock-input').value || '').trim();
+        const hash = await sha256Hex(entered);
+        if (hash === state.settings.pinHash) {
+          isUnlocked = true;
+          hideOverlay('pin-overlay');
+          document.getElementById('pin-error').textContent = '';
+          document.getElementById('pin-unlock-input').value = '';
+        } else {
+          document.getElementById('pin-error').textContent = 'PIN incorreto.';
+        }
+        break;
+      }
+      case 'export-backup':
+        await exportBackup();
+        break;
+      case 'print-chronicles':
+        window.print();
+        break;
+      case 'reload-app':
+        window.location.reload();
+        break;
+      case 'reset-all':
+        if (window.confirm('Apagar todo o progresso, histórico e ajustes locais?')) {
+          localStorage.removeItem(STORAGE_KEY);
+          state = defaultState();
+          renderAll();
+          hideOverlay('pin-overlay');
+          hideOverlay('gameover-overlay');
+          document.getElementById('runtime-error-box').style.display = 'none';
+        }
+        break;
+    }
+  });
+
+  document.addEventListener('change', (event) => {
+    const el = event.target.closest('[data-action]');
+    if (!el) return;
+    const action = el.getAttribute('data-action');
+
+    if (action === 'toggle-setting') {
+      const key = el.getAttribute('data-key');
+      state.settings[key] = !!el.checked;
+      persistState();
+    } else if (action === 'filter-history') {
+      historyFilter = el.value;
+      renderChronicles();
+    } else if (action === 'import-backup') {
+      importBackup(el.files[0]);
+      el.value = '';
+    }
+  });
+
+  // PWA Install Prompt
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    const btn = document.getElementById('install-btn');
+    if (btn) btn.style.display = 'inline-block';
+  });
+
+  const installBtn = document.getElementById('install-btn');
+  if (installBtn) {
+    installBtn.addEventListener('click', async () => {
+      if (!deferredInstallPrompt) return;
+      deferredInstallPrompt.prompt();
+      await deferredInstallPrompt.userChoice;
+      deferredInstallPrompt = null;
+      installBtn.style.display = 'none';
+    });
+  }
+
+  // Global error handler
+  window.addEventListener('error', (e) => {
+    showRuntimeError(e.message || 'Erro inesperado.');
+  });
+
+  // Service Worker registration
+  window.addEventListener('load', () => {
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker
+        .register('./sw.js')
+        .then((reg) => {
+          if (reg && typeof reg.update === 'function') reg.update();
+        })
+        .catch(() => {});
+    }
+  });
+
+  // Init
+  renderAll();
+  if (!state.settings.onboardingDone) {
+    showOverlay('onboarding-overlay');
+  }
+  if (state.settings.pinHash && !isUnlocked) {
+    showOverlay('pin-overlay');
+  }
+})();
