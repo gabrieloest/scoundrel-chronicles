@@ -565,3 +565,47 @@ select {
     color: #000;
   }
 }
+
+/* Fase 5: Juice, Desgaste da Arma e Swipe */
+.weapon-durability {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.notch-bar {
+  display: flex;
+  gap: 3px;
+  flex: 1;
+}
+
+.notch {
+  height: 5px;
+  flex: 1;
+  border-radius: 3px;
+  background: rgba(56, 189, 248, 0.25);
+  transition: background 0.2s ease, transform 0.2s ease;
+}
+
+.notch.blood {
+  background: linear-gradient(90deg, #9d4edd, #e11d48);
+  box-shadow: 0 0 6px rgba(225, 29, 72, 0.45);
+}
+
+.swipe-hint {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+  text-align: center;
+  margin-top: 8px;
+  opacity: 0.8;
+}
+
+@keyframes goldPulse {
+  0% { box-shadow: 0 0 0 0 rgba(212, 168, 67, 0.65); }
+  100% { box-shadow: 0 0 0 14px rgba(212, 168, 67, 0); }
+}
+
+.weapon-glow {
+  animation: goldPulse 0.45s ease-out;
+}
