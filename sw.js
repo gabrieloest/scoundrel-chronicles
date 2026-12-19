@@ -1,5 +1,5 @@
-const CACHE_NAME = 'scoundrel-pwa-cache-v2';
-const BASE_PATH = '/scoundrel-pwa';
+const CACHE_NAME = 'scoundrel-pwa-cache-v3';
+const BASE_PATH = '/coundrel-chronicles';
 
 const CORE_ASSETS = [
   `${BASE_PATH}/`,
