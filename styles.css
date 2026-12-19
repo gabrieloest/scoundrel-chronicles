@@ -236,6 +236,11 @@ select {
   color: #fda4af;
 }
 
+.badge.daily {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
 .weapon-tray {
   margin-top: 10px;
   padding-top: 10px;
@@ -386,7 +391,7 @@ select {
   padding-left: 8px;
 }
 
-/* Stats / History */
+/* Stats / History / Achievements */
 .kpi-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -410,6 +415,33 @@ select {
 .kpi span {
   font-size: 0.72rem;
   color: var(--text-muted);
+}
+
+.achievements-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+.ach-card {
+  background: var(--elevated);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: var(--radius-sm);
+  padding: 8px;
+  font-size: 0.75rem;
+  opacity: 0.5;
+}
+
+.ach-card.unlocked {
+  opacity: 1;
+  border-color: var(--accent);
+  background: rgba(212, 168, 67, 0.08);
+}
+
+.ach-card strong {
+  display: block;
+  color: var(--accent);
+  margin-bottom: 2px;
 }
 
 .history-list {
@@ -439,6 +471,7 @@ select {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 8px;
 }
 
 .chronicle-quote {
@@ -450,7 +483,7 @@ select {
   border-left: 3px solid var(--accent);
   padding: 8px 10px;
   border-radius: 6px;
-  margin-top: 6px;
+  margin-top: 4px;
   line-height: 1.45;
 }
 
@@ -714,7 +747,8 @@ select {
   }
   .panel,
   .history-item,
-  .kpi {
+  .kpi,
+  .ach-card {
     border-color: #ccc;
     background: #fff;
     color: #000;
