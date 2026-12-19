@@ -1,5 +1,5 @@
-const CACHE_NAME = 'scoundrel-pwa-cache-v3';
-const BASE_PATH = '/coundrel-chronicles';
+const CACHE_NAME = 'scoundrel-chronicles-cache-v4';
+const BASE_PATH = '/scoundrel-chronicles';
 
 const CORE_ASSETS = [
   `${BASE_PATH}/`,
@@ -36,9 +36,7 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
 
   const url = new URL(request.url);
-  if (url.origin !== self.location.origin) {
-    return;
-  }
+  if (url.origin !== self.location.origin) return;
 
   const isLocalAsset =
     request.mode === 'navigate' ||
