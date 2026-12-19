@@ -16,7 +16,7 @@
     <header class="app-header">
       <div class="brand">
         <h1>Scoundrel Chronicles</h1>
-        <span>v5 • Masmorra de 44 Cartas</span>
+        <span>v6 • Masmorra de 44 Cartas</span>
       </div>
       <div class="header-actions">
         <button id="install-btn" type="button" aria-label="Instalar aplicativo">Instalar</button>
@@ -26,9 +26,12 @@
 
     <!-- ABA 1: MASMORRA -->
     <main id="view-dungeon" class="view active" aria-label="Masmorra">
-      <section class="panel" style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;">
-        <span style="font-size:0.78rem;color:var(--text-muted);">Modo atual: <strong id="active-mode-label" style="color:var(--accent);">Clássico</strong></span>
-        <button class="btn btn-sm" type="button" data-action="quick-toggle-mode" id="quick-mode-btn">Jogar Crônicas</button>
+      <section class="panel" style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;flex-wrap:wrap;">
+        <span style="font-size:0.78rem;color:var(--text-muted);">Modo: <strong id="active-mode-label" style="color:var(--accent);">Clássico</strong></span>
+        <div style="display:flex;gap:6px;">
+          <button class="btn btn-sm" type="button" data-action="start-daily-run">Diário</button>
+          <button class="btn btn-sm" type="button" data-action="quick-toggle-mode" id="quick-mode-btn">Jogar Crônicas</button>
+        </div>
       </section>
       <section id="hud-section" class="panel"></section>
       <section id="room-section" class="panel"></section>
@@ -70,6 +73,10 @@
           <button class="btn btn-sm no-print" type="button" data-action="print-chronicles">Imprimir PDF</button>
         </div>
         <div id="chronicles-kpis" class="kpi-grid"></div>
+      </div>
+      <div class="panel">
+        <h3 class="serif" style="font-size:0.95rem;color:var(--accent);margin-bottom:8px;">Conquistas Locais</h3>
+        <div id="achievements-grid" class="achievements-grid"></div>
       </div>
       <div class="panel">
         <div class="form-row no-print" style="margin-bottom:10px;">
@@ -119,7 +126,26 @@
         <div class="form-row" style="margin-top:8px;">
           <label for="seed-input">Seed opcional (texto/número)</label>
           <input type="text" id="seed-input" placeholder="Ex.: moria-2026" />
-          <button class="btn btn-primary btn-sm" type="button" data-action="new-seeded-run">Iniciar com Seed</button>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="btn btn-primary btn-sm" type="button" data-action="new-seeded-run">Iniciar com Seed</button>
+            <button class="btn btn-sm" type="button" data-action="start-daily-run">Desafio Diário</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h3 class="serif" style="font-size:0.95rem;color:var(--accent);margin-bottom:8px;">Maldições (Modificadores)</h3>
+        <div class="toggle-row">
+          <span>Maldita (−4 HP inicial)</span>
+          <input type="checkbox" id="curse-cursed" data-action="toggle-curse" data-key="cursedHp" />
+        </div>
+        <div class="toggle-row">
+          <span>Fúria do Abismo (♠ +1 dano desarmado)</span>
+          <input type="checkbox" id="curse-abyss" data-action="toggle-curse" data-key="abyssFury" />
+        </div>
+        <div class="toggle-row">
+          <span>Sede (sem poção se HP &gt; 15)</span>
+          <input type="checkbox" id="curse-thirst" data-action="toggle-curse" data-key="thirst" />
         </div>
       </div>
 
@@ -198,7 +224,10 @@
       <p id="go-desc" style="font-size:0.9rem;margin:0;"></p>
       <div id="go-score" style="font-size:1.3rem;font-weight:700;color:var(--accent);"></div>
       <p id="go-chronicle" class="chronicle-quote" style="margin:0;"></p>
-      <button class="btn btn-primary" type="button" data-action="new-run">Jogar Novamente</button>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button class="btn btn-sm" type="button" data-action="share-last-run">Copiar Resumo</button>
+        <button class="btn btn-primary" style="flex:1;" type="button" data-action="new-run">Jogar Novamente</button>
+      </div>
     </div>
   </div>
 
