@@ -39,19 +39,21 @@
       <div class="panel">
         <h2 class="serif" style="font-size:1.05rem;color:var(--accent);margin-bottom:8px;">Regras do Scoundrel</h2>
         <p style="font-size:0.84rem;color:var(--text-muted);margin:0 0 8px;">
-          44 cartas (sem Jokers, sem A/J/Q/K de ♥ e ♦). Você começa com <strong>20 de Vida</strong>.
+          44 cartas (sem Jokers, sem A/J/Q/K de ♥ e ♦). Você começa com <strong>20 de Vida</strong> (22 como Paladino no modo Crônicas).
         </p>
         <ul style="font-size:0.82rem;color:var(--text);padding-left:18px;margin:0;display:flex;flex-direction:column;gap:5px;">
           <li><strong>Monstros (♠ e ♣):</strong> 2–10, J=11, Q=12, K=13, A=14.</li>
           <li><strong>Armas (♦ 2–10):</strong> reduzem o dano em seu valor. Após o 1º abate, a arma só pode enfrentar monstros de valor <strong>≤ ao último monstro abatido</strong> nela.</li>
-          <li><strong>Poções (♥ 2–10):</strong> curam até 20 de Vida. Apenas <strong>1 poção por sala</strong>; extras são descartadas.</li>
-          <li><strong>Fugir:</strong> envia as 4 cartas ao fundo do baralho. Proibido fugir 2 vezes seguidas.</li>
-          <li><strong>Pontuação:</strong> na derrota, HP − soma dos monstros restantes. Na vitória, HP restante (se HP = 20 e a última carta for poção, soma o valor dela).</li>
+          <li><strong>Poções (♥ 2–10):</strong> curam até a Vida Máxima. Apenas <strong>1 poção por sala</strong>; extras são descartadas (ou guardadas no cinto pelo Alquimista).</li>
+          <li><strong>Fugir:</strong> envia as 4 cartas ao fundo do baralho. Proibido fugir 2 vezes seguidas (exceto 1x com o Ladino).</li>
+          <li><strong>Pontuação:</strong> na derrota, HP − soma dos monstros restantes. Na vitória, HP restante (se HP cheio e a última carta for poção, soma o valor dela).</li>
         </ul>
       </div>
       <div class="panel">
         <h3 class="serif" style="font-size:0.95rem;color:var(--accent);margin-bottom:4px;">Bestiário do Abismo</h3>
-        <p style="font-size:0.78rem;color:var(--text-muted);margin:0 0 8px;">Enfrente criaturas na masmorra para revelar sua forma e registrar seus feitos.</p>
+        <p style="font-size:0.78rem;color:var(--text-muted);margin:0 0 8px;">
+          Enfrente criaturas na masmorra para revelar sua forma e registrar seus feitos.
+        </p>
         <div id="compendium-gallery" class="compendium-grid"></div>
       </div>
     </section>
@@ -82,6 +84,22 @@
     <section id="view-settings" class="view" aria-label="Ajustes">
       <div class="panel">
         <h2 class="serif" style="font-size:1.05rem;color:var(--accent);margin-bottom:10px;">Preferências</h2>
+        <div class="form-row" style="margin-bottom:8px;">
+          <label for="opt-mode">Modo de Jogo</label>
+          <select id="opt-mode" data-action="change-mode">
+            <option value="classic">Clássico (Regras de 2011)</option>
+            <option value="chronicles">Crônicas (Classes, XP, Tocha & Emboscada)</option>
+          </select>
+        </div>
+        <div class="form-row" style="margin-bottom:8px;">
+          <label for="opt-class">Classe (Modo Crônicas)</label>
+          <select id="opt-class" data-action="change-class">
+            <option value="rogue">Ladino (Fuga dupla 1x)</option>
+            <option value="paladin">Paladino (22 HP máx. / +1 cura)</option>
+            <option value="barbarian">Bárbaro (Quebrar Arma 1x)</option>
+            <option value="alchemist">Alquimista (Guardar Poção 1x)</option>
+          </select>
+        </div>
         <div class="toggle-row">
           <span>Vibração tátil</span>
           <input type="checkbox" id="opt-haptics" data-action="toggle-setting" data-key="haptics" />
@@ -190,6 +208,17 @@
       <button class="btn btn-primary" type="button" data-action="event-pray">Rezar no Altar (+3 HP)</button>
       <button class="btn btn-danger" type="button" data-action="event-profane">Profanar (-3 HP, +2 na Arma atual)</button>
       <button class="btn btn-sm" type="button" data-action="event-ignore">Ignorar e seguir em frente</button>
+    </div>
+  </div>
+
+  <!-- Overlay: Bênção / Level Up -->
+  <div id="blessing-overlay" class="overlay" role="dialog" aria-modal="true" aria-label="Escolha uma bênção">
+    <div class="overlay-card">
+      <h2 class="serif" style="color:var(--accent);">Bênção do Abismo!</h2>
+      <p style="font-size:0.84rem;color:var(--text-muted);margin:0;">
+        Sua experiência despertou uma dádiva. Escolha uma para continuar:
+      </p>
+      <div id="blessing-options" style="display:flex;flex-direction:column;gap:8px;"></div>
     </div>
   </div>
 
