@@ -298,6 +298,30 @@ select {
   box-shadow: 0 0 0 2px var(--accent), 0 0 18px rgba(212, 168, 67, 0.28);
 }
 
+.card-tile.hidden-card {
+  border-style: dashed;
+  border-color: var(--accent);
+  background: linear-gradient(160deg, #1b1822, #0f0e13);
+}
+
+.card-back {
+  flex: 1;
+  min-height: 140px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: var(--accent);
+  text-align: center;
+}
+
+.card-back-rune {
+  font-size: 2.2rem;
+  font-family: Georgia, serif;
+  opacity: 0.85;
+}
+
 .card-top {
   display: flex;
   align-items: center;
@@ -405,6 +429,31 @@ select {
   font-size: 0.82rem;
 }
 
+.history-item-col {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.history-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.chronicle-quote {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-style: italic;
+  font-size: 0.82rem;
+  color: #e6dec8;
+  background: rgba(212, 168, 67, 0.08);
+  border-left: 3px solid var(--accent);
+  padding: 8px 10px;
+  border-radius: 6px;
+  margin-top: 6px;
+  line-height: 1.45;
+}
+
 .compendium-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -423,6 +472,16 @@ select {
 .comp-card svg {
   width: 56px;
   height: 56px;
+}
+
+.comp-card.locked svg {
+  filter: brightness(0.08) contrast(1.4);
+  opacity: 0.7;
+}
+
+.comp-card.locked {
+  border-style: dashed;
+  opacity: 0.75;
 }
 
 /* Bottom Nav */
@@ -536,36 +595,6 @@ select {
   font-size: 0.8rem;
 }
 
-/* Animations */
-@keyframes shake {
-  0%, 100% { transform: translateX(0); }
-  25% { transform: translateX(-6px); }
-  75% { transform: translateX(6px); }
-}
-
-.shake {
-  animation: shake 0.25s ease;
-}
-
-@media print {
-  .bottom-nav,
-  .app-header,
-  .no-print {
-    display: none !important;
-  }
-  body {
-    background: #fff;
-    color: #000;
-  }
-  .panel,
-  .history-item,
-  .kpi {
-    border-color: #ccc;
-    background: #fff;
-    color: #000;
-  }
-}
-
 /* Fase 5: Juice, Desgaste da Arma e Swipe */
 .weapon-durability {
   display: flex;
@@ -601,6 +630,69 @@ select {
   opacity: 0.8;
 }
 
+/* Fase 2: Classes & XP */
+.xp-bar {
+  width: 100%;
+  height: 5px;
+  background: var(--elevated);
+  border-radius: 999px;
+  overflow: hidden;
+  margin-top: 2px;
+}
+
+.xp-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #d4a843, #fde047);
+  transition: width 0.25s ease;
+}
+
+.class-bar {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed rgba(212, 168, 67, 0.25);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.78rem;
+}
+
+/* Fase 1: Tocha & Andar */
+.torch-row {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.76rem;
+}
+
+.torch-bar {
+  width: 100%;
+  height: 6px;
+  background: var(--elevated);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.torch-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #ea580c, #facc15);
+  transition: width 0.3s ease;
+}
+
+/* Animations */
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-6px); }
+  75% { transform: translateX(6px); }
+}
+
+.shake {
+  animation: shake 0.25s ease;
+}
+
 @keyframes goldPulse {
   0% { box-shadow: 0 0 0 0 rgba(212, 168, 67, 0.65); }
   100% { box-shadow: 0 0 0 14px rgba(212, 168, 67, 0); }
@@ -610,38 +702,21 @@ select {
   animation: goldPulse 0.45s ease-out;
 }
 
-/* Fase 3: Bestiário & Crônica Literária */
-.comp-card.locked svg {
-  filter: brightness(0.08) contrast(1.4);
-  opacity: 0.7;
-}
-
-.comp-card.locked {
-  border-style: dashed;
-  opacity: 0.75;
-}
-
-.chronicle-quote {
-  font-family: Georgia, 'Times New Roman', serif;
-  font-style: italic;
-  font-size: 0.82rem;
-  color: #e6dec8;
-  background: rgba(212, 168, 67, 0.08);
-  border-left: 3px solid var(--accent);
-  padding: 8px 10px;
-  border-radius: 6px;
-  margin-top: 6px;
-  line-height: 1.45;
-}
-
-.history-item-col {
-  flex-direction: column;
-  align-items: stretch;
-  gap: 6px;
-}
-
-.history-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
+@media print {
+  .bottom-nav,
+  .app-header,
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #fff;
+    color: #000;
+  }
+  .panel,
+  .history-item,
+  .kpi {
+    border-color: #ccc;
+    background: #fff;
+    color: #000;
+  }
 }
