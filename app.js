@@ -2,7 +2,7 @@
   'use strict';
 
   const STORAGE_KEY = 'scoundrel_chronicles_state_v1';
-  const SCHEMA_VERSION = 5;
+  const SCHEMA_VERSION = 6;
   const XP_THRESHOLDS = [25, 55, 90];
 
   const CLASS_INFO = {
@@ -19,9 +19,25 @@
     { id: 'rest', label: 'Fôlego do Abismo', desc: 'Cura +5 HP imediatamente' }
   ];
 
+  const ACHIEVEMENTS = [
+    { id: 'first_blood', title: 'Primeiro Sangue', desc: 'Abata 10 monstros em uma única run.' },
+    { id: 'survivor', title: 'Sobrevivente', desc: 'Vença uma partida em qualquer modo.' },
+    { id: 'unscathed', title: 'Lenda Intacta', desc: 'Vença com a Vida no máximo.' },
+    { id: 'barehanded', title: 'Mãos Vazias', desc: 'Vença sem equipar nenhuma arma.' },
+    { id: 'daily_runner', title: 'Viajante do Dia', desc: 'Complete um Desafio Diário.' }
+  ];
+
   let deferredInstallPrompt = null;
   let isUnlocked = false;
   let historyFilter = 'all';
+
+  function getTodaySeed() {
+    const d = new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `DIARIO-${y}-${m}-${day}`;
+  }
 
   function defaultSettings() {
     return {
@@ -30,6 +46,11 @@
       confirmBarehanded: true,
       mode: 'classic',
       heroClass: 'rogue',
+      curses: {
+        cursedHp: false,
+        abyssFury: false,
+        thirst: false
+      },
       onboardingDone: false,
       pinHash: null
     };
@@ -40,8 +61,9 @@
       version: SCHEMA_VERSION,
       settings: defaultSettings(),
       bestiary: {},
+      achievements: {},
       history: [],
-      game: createFreshGame('', 'classic', 'rogue')
+      game: createFreshGame('', 'classic', 'rogue', false)
     };
   }
 
@@ -93,10 +115,13 @@
     return arr;
   }
 
-  function createFreshGame(seedText, mode, heroClass) {
+  function createFreshGame(seedText, mode, heroClass, isDaily) {
     const useMode = mode === 'chronicles' ? 'chronicles' : 'classic';
     const useClass = CLASS_INFO[heroClass] ? heroClass : 'rogue';
-    const maxHp = useMode === 'chronicles' ? (CLASS_INFO[useClass]?.maxHp || 20) : 20;
+    const curses = (state && state.settings && state.settings.curses) ? Object.assign({}, state.settings.curses) : { cursedHp: false, abyssFury: false, thirst: false };
+    let maxHp = useMode === 'chronicles' ? (CLASS_INFO[useClass]?.maxHp || 20) : 20;
+    if (curses.cursedHp) maxHp = Math.max(10, maxHp - 4);
+
     const deck = shuffleDeck(buildDeck(), seedText || '');
     const room = [];
     while (room.length < 4 && deck.length > 0) {
@@ -107,6 +132,8 @@
     return {
       mode: useMode,
       heroClass: useClass,
+      isDaily: !!isDaily,
+      curses,
       maxHp,
       hp: maxHp,
       torch: 100,
@@ -117,6 +144,7 @@
       carriedCardId: null,
       hiddenCardId,
       weapon: null,
+      equippedAnyWeapon: false,
       potionUsedThisRoom: false,
       fledLastRoom: false,
       shrineTriggeredThisRoom: false,
@@ -132,7 +160,7 @@
       status: 'playing',
       score: 0,
       seed: seedText || '',
-      logs: [`Você desce no modo ${useMode === 'chronicles' ? 'Crônicas (' + CLASS_INFO[useClass].name + ')' : 'Clássico'}.`],
+      logs: [`Você desce${isDaily ? ' no Desafio Diário' : ''} no modo ${useMode === 'chronicles' ? 'Crônicas (' + CLASS_INFO[useClass].name + ')' : 'Clássico'}.`],
       startedAt: new Date().toISOString()
     };
   }
@@ -143,10 +171,13 @@
       if (!raw) return defaultState();
       const parsed = JSON.parse(raw);
       const base = defaultState();
+      const mergedSettings = Object.assign(base.settings, parsed.settings || {});
+      mergedSettings.curses = Object.assign(base.settings.curses, (parsed.settings && parsed.settings.curses) || {});
       return {
         version: SCHEMA_VERSION,
-        settings: Object.assign(base.settings, parsed.settings || {}),
+        settings: mergedSettings,
         bestiary: parsed.bestiary && typeof parsed.bestiary === 'object' ? parsed.bestiary : {},
+        achievements: parsed.achievements && typeof parsed.achievements === 'object' ? parsed.achievements : {},
         history: Array.isArray(parsed.history) ? parsed.history : [],
         game: parsed.game && Array.isArray(parsed.game.deck) ? Object.assign(base.game, parsed.game) : base.game
       };
@@ -194,6 +225,14 @@
     if (state.game.logs.length > 25) state.game.logs.length = 25;
   }
 
+  function unlockAchievement(id) {
+    if (!state.achievements[id]) {
+      state.achievements[id] = true;
+      const ach = ACHIEVEMENTS.find((a) => a.id === id);
+      if (ach) addLog(`Conquista desbloqueada: ${ach.title}!`);
+    }
+  }
+
   function recordBestiary(card, outcome) {
     if (!card || card.type !== 'monster') return;
     if (!state.bestiary[card.id]) {
@@ -238,6 +277,29 @@
     return `No ${g.roomsCleared + 1}º salão${modeTag}, após derrotar ${g.monstersSlainRun} criaturas, seu sangue escorreu diante de ${killer} enquanto lutava ${weaponText}.`;
   }
 
+  function buildShareText(run) {
+    const resIcon = run.status === 'victory' ? '🏆 VITÓRIA' : '💀 DERROTA';
+    const modeName = run.mode === 'chronicles' ? 'Crônicas' : 'Clássico';
+    return [
+      `Scoundrel Chronicles — ${resIcon}`,
+      `Modo: ${modeName} | Pontos: ${run.score}`,
+      `Salas: ${run.roomsCleared} | HP: ${run.hp}`,
+      `Seed: ${run.seed || 'aleatório'}`
+    ].join('\n');
+  }
+
+  async function copyShareText(run) {
+    const text = buildShareText(run);
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+        alert('Resumo copiado para a área de transferência!');
+        return;
+      }
+    } catch (_) {}
+    window.prompt('Copie o resumo da sua run:', text);
+  }
+
   function finalizeGame(status) {
     const g = state.game;
     g.status = status;
@@ -253,8 +315,12 @@
       g.score = score;
       addLog(`Vitória! Masmorra limpa com ${g.score} pontos.`);
       if (window.ScoundrelAudio) window.ScoundrelAudio.victory();
+      unlockAchievement('survivor');
+      if (g.hp >= g.maxHp) unlockAchievement('unscathed');
+      if (!g.equippedAnyWeapon) unlockAchievement('barehanded');
     }
 
+    if (g.isDaily) unlockAchievement('daily_runner');
     g.chronicle = generateChronicle(g, status);
 
     state.history.unshift({
@@ -266,6 +332,7 @@
       roomsCleared: g.roomsCleared,
       seed: g.seed || 'aleatório',
       mode: g.mode,
+      isDaily: !!g.isDaily,
       chronicle: g.chronicle
     });
     if (state.history.length > 100) state.history.length = 100;
@@ -417,6 +484,7 @@
     if (card.type === 'weapon') {
       removeCardFromRoom(cardId);
       g.weapon = { card, slain: [] };
+      g.equippedAnyWeapon = true;
       g.barbarianSmashReady = false;
       g.lastCardResolved = card;
       addLog(`Equipou ${window.ScoundrelArt.getCardTitle(card)} (${card.rank}♦).`);
@@ -427,6 +495,7 @@
     } else if (card.type === 'potion') {
       removeCardFromRoom(cardId);
       g.lastCardResolved = card;
+      const thirstBlocked = g.curses && g.curses.thirst && g.hp > 15;
       if (g.potionUsedThisRoom) {
         if (g.mode === 'chronicles' && g.heroClass === 'alchemist' && !g.storedPotion) {
           g.storedPotion = card;
@@ -434,6 +503,9 @@
         } else {
           addLog(`Poção descartada (${card.rank}♥): já usou 1 nesta sala.`);
         }
+        if (window.ScoundrelAudio) window.ScoundrelAudio.cardFlip();
+      } else if (thirstBlocked) {
+        addLog(`Maldição da Sede: poção descartada (${card.rank}♥) pois HP > 15.`);
         if (window.ScoundrelAudio) window.ScoundrelAudio.cardFlip();
       } else {
         const bonus = (g.mode === 'chronicles' && g.heroClass === 'paladin') ? 1 : 0;
@@ -449,10 +521,11 @@
       const allowed = useWeapon && canUseWeaponOn(g.weapon, card);
       if (!allowed && useWeapon) return;
 
-      const totalAttack = card.rank + darkPenalty;
+      const abyssPenalty = (!allowed && g.curses && g.curses.abyssFury && card.suit === 'S') ? 1 : 0;
+      const totalAttack = card.rank + darkPenalty + abyssPenalty;
 
       if (!useWeapon && g.weapon && state.settings.confirmBarehanded) {
-        const ok = window.confirm(`Enfrentar ${window.ScoundrelArt.getCardTitle(card)} (${card.rank}${darkPenalty ? '+1 escuro' : ''}) DESARMADO e receber ${totalAttack} de dano?`);
+        const ok = window.confirm(`Enfrentar ${window.ScoundrelArt.getCardTitle(card)} (${totalAttack}) DESARMADO e receber ${totalAttack} de dano?`);
         if (!ok) return;
       }
 
@@ -471,11 +544,11 @@
         } else {
           dmg = Math.max(0, totalAttack - g.weapon.card.rank);
           g.weapon.slain.push(card);
-          addLog(`Abateu ${window.ScoundrelArt.getCardTitle(card)} (${card.rank}${suitSymbol(card.suit)}) com arma. Dano: ${dmg}${darkPenalty ? ' (+1 escuro)' : ''}.`);
+          addLog(`Abateu ${window.ScoundrelArt.getCardTitle(card)} (${card.rank}${suitSymbol(card.suit)}) com arma. Dano: ${dmg}.`);
         }
         if (window.ScoundrelAudio) window.ScoundrelAudio.slash(dmg > 0);
       } else {
-        addLog(`Combateu ${window.ScoundrelArt.getCardTitle(card)} (${card.rank}${suitSymbol(card.suit)}) desarmado. Dano: ${dmg}${darkPenalty ? ' (+1 escuro)' : ''}.`);
+        addLog(`Combateu ${window.ScoundrelArt.getCardTitle(card)} (${card.rank}${suitSymbol(card.suit)}) desarmado. Dano: ${dmg}${abyssPenalty ? ' (+1 Fúria)' : ''}.`);
         if (window.ScoundrelAudio) window.ScoundrelAudio.hit();
       }
 
@@ -495,6 +568,7 @@
         g.monstersSlainRun += 1;
         g.xp += card.rank;
         recordBestiary(card, 'slain');
+        if (g.monstersSlainRun >= 10) unlockAchievement('first_blood');
         checkLevelUp();
       }
       revealHiddenIfAny();
@@ -545,7 +619,7 @@
     renderAll();
   }
 
-  function startNewRun(seedText, overrideMode) {
+  function startNewRun(seedText, overrideMode, isDaily) {
     const modeEl = document.getElementById('opt-mode');
     const classEl = document.getElementById('opt-class');
     const selectedMode = overrideMode || (modeEl ? modeEl.value : (state.settings.mode || 'classic'));
@@ -554,7 +628,7 @@
     state.settings.mode = selectedMode;
     state.settings.heroClass = selectedClass;
 
-    state.game = createFreshGame(seedText || '', selectedMode, selectedClass);
+    state.game = createFreshGame(seedText || '', selectedMode, selectedClass, !!isDaily);
     hideOverlay('gameover-overlay');
     hideOverlay('event-overlay');
     hideOverlay('blessing-overlay');
@@ -579,9 +653,10 @@
     const btn = document.getElementById('quick-mode-btn');
     const isChron = state.game.mode === 'chronicles';
     if (label) {
-      label.textContent = isChron
+      const dailyTag = state.game.isDaily ? ' • Diário' : '';
+      label.textContent = (isChron
         ? `Crônicas (${CLASS_INFO[state.game.heroClass]?.name || 'Ladino'})`
-        : 'Clássico';
+        : 'Clássico') + dailyTag;
     }
     if (btn) {
       btn.textContent = isChron ? 'Mudar p/ Clássico' : 'Jogar Crônicas';
@@ -699,23 +774,29 @@
       let actions = '';
 
       if (card.type === 'monster') {
-        const totalAttack = card.rank + darkPenalty;
         const wAllowed = canUseWeaponOn(g.weapon, card);
+        const abyssPenalty = (g.curses && g.curses.abyssFury && card.suit === 'S') ? 1 : 0;
+        const bareAttack = card.rank + darkPenalty + abyssPenalty;
+        const weaponAttack = card.rank + darkPenalty;
         const effWeapon = g.barbarianSmashReady && g.weapon ? g.weapon.card.rank * 2 : (g.weapon ? g.weapon.card.rank : 0);
-        const wDmg = wAllowed ? Math.max(0, totalAttack - effWeapon) : totalAttack;
-        meta = `Dano base: ${card.rank}${darkPenalty ? ' (+1 escuro)' : ''}`;
+        const wDmg = wAllowed ? Math.max(0, weaponAttack - effWeapon) : bareAttack;
+        meta = `Dano base: ${card.rank}${darkPenalty ? ' (+1 escuro)' : ''}${abyssPenalty ? ' (+1 ♠ desarmado)' : ''}`;
         if (wAllowed) {
           actions += `<button class="btn btn-primary btn-sm" type="button" data-action="play-weapon" data-card-id="${card.id}">${g.barbarianSmashReady ? 'Fúria' : 'Usar arma'} (dano ${wDmg})</button>`;
         } else if (g.weapon) {
           meta += ` • Acima do limite (${weaponLimit(g.weapon)})`;
         }
-        actions += `<button class="btn btn-danger btn-sm" type="button" data-action="play-bare" data-card-id="${card.id}">Desarmado (dano ${totalAttack})</button>`;
+        actions += `<button class="btn btn-danger btn-sm" type="button" data-action="play-bare" data-card-id="${card.id}">Desarmado (dano ${bareAttack})</button>`;
       } else if (card.type === 'weapon') {
         meta = `Reduz dano em ${card.rank}`;
         actions = `<button class="btn btn-primary btn-sm" type="button" data-action="play-bare" data-card-id="${card.id}">Equipar ${card.rank}♦</button>`;
       } else {
-        meta = g.potionUsedThisRoom ? 'Já usou poção' : `Cura até +${card.rank} HP`;
-        actions = `<button class="btn btn-sm" type="button" data-action="play-bare" data-card-id="${card.id}">${g.potionUsedThisRoom ? (g.mode === 'chronicles' && g.heroClass === 'alchemist' && !g.storedPotion ? 'Guardar' : 'Descartar') : 'Beber'} ${card.rank}♥</button>`;
+        const thirstBlocked = g.curses && g.curses.thirst && g.hp > 15;
+        meta = thirstBlocked ? 'Sede (HP > 15)' : (g.potionUsedThisRoom ? 'Já usou poção' : `Cura até +${card.rank} HP`);
+        const label = thirstBlocked
+          ? 'Descartar'
+          : (g.potionUsedThisRoom ? (g.mode === 'chronicles' && g.heroClass === 'alchemist' && !g.storedPotion ? 'Guardar' : 'Descartar') : 'Beber');
+        actions = `<button class="btn btn-sm" type="button" data-action="play-bare" data-card-id="${card.id}">${label} ${card.rank}♥</button>`;
       }
 
       return `
@@ -787,26 +868,35 @@
       <div class="kpi"><strong>${best}</strong><span>Melhor Pontuação</span></div>
     `;
 
+    const achEl = document.getElementById('achievements-grid');
+    if (achEl) {
+      achEl.innerHTML = ACHIEVEMENTS.map((a) => {
+        const ok = !!state.achievements[a.id];
+        return `<div class="ach-card${ok ? ' unlocked' : ''}"><strong>${ok ? '🏅 ' : '🔒 '}${a.title}</strong><span>${a.desc}</span></div>`;
+      }).join('');
+    }
+
     const filtered = historyFilter === 'all' ? h : h.filter((r) => r.status === historyFilter);
     const listEl = document.getElementById('history-list');
     if (filtered.length === 0) {
       listEl.innerHTML = '<p style="color:var(--text-muted);font-size:0.84rem;text-align:center;">Nenhuma run registrada neste filtro.</p>';
       return;
     }
-    listEl.innerHTML = filtered.map((r) => {
+    listEl.innerHTML = filtered.map((r, idx) => {
       const dateStr = new Date(r.date).toLocaleDateString('pt-BR');
       const badge = r.status === 'victory'
         ? '<span class="badge ok">Vitória</span>'
         : '<span class="badge warn">Derrota</span>';
+      const dailyBadge = r.isDaily ? '<span class="badge daily" style="margin-left:4px;">Diário</span>' : '';
       const quote = r.chronicle ? `<div class="chronicle-quote">${r.chronicle}</div>` : '';
       return `
         <div class="history-item history-item-col">
           <div class="history-head">
             <div>
-              <div>${badge} <strong style="margin-left:6px;">${r.score} pts</strong></div>
+              <div>${badge}${dailyBadge} <strong style="margin-left:6px;">${r.score} pts</strong></div>
               <div style="font-size:0.74rem;color:var(--text-muted);margin-top:3px;">${dateStr} • Salas: ${r.roomsCleared} • Seed: ${r.seed}</div>
             </div>
-            <div style="font-size:0.8rem;color:var(--text-muted);">HP: ${r.hp}</div>
+            <button class="btn btn-sm no-print" type="button" data-action="share-run" data-run-id="${r.id}">Copiar</button>
           </div>
           ${quote}
         </div>
@@ -823,6 +913,13 @@
     if (modeEl) modeEl.value = state.settings.mode || 'classic';
     const classEl = document.getElementById('opt-class');
     if (classEl) classEl.value = state.settings.heroClass || 'rogue';
+    const c = state.settings.curses || {};
+    const cHp = document.getElementById('curse-cursed');
+    const cAb = document.getElementById('curse-abyss');
+    const cTh = document.getElementById('curse-thirst');
+    if (cHp) cHp.checked = !!c.cursedHp;
+    if (cAb) cAb.checked = !!c.abyssFury;
+    if (cTh) cTh.checked = !!c.thirst;
     if (window.ScoundrelAudio) {
       window.ScoundrelAudio.setEnabled(state.settings.sound !== false);
     }
@@ -966,15 +1063,27 @@
     switch (action) {
       case 'quick-toggle-mode': {
         const nextMode = state.game.mode === 'chronicles' ? 'classic' : 'chronicles';
-        startNewRun('', nextMode);
+        startNewRun('', nextMode, false);
         break;
       }
+      case 'start-daily-run':
+        startNewRun(getTodaySeed(), null, true);
+        break;
       case 'new-run':
-        startNewRun('');
+        startNewRun('', null, false);
         break;
       case 'new-seeded-run':
-        startNewRun((document.getElementById('seed-input').value || '').trim());
+        startNewRun((document.getElementById('seed-input').value || '').trim(), null, false);
         break;
+      case 'share-last-run':
+        if (state.history[0]) await copyShareText(state.history[0]);
+        break;
+      case 'share-run': {
+        const id = Number(actionEl.getAttribute('data-run-id'));
+        const found = state.history.find((r) => r.id === id);
+        if (found) await copyShareText(found);
+        break;
+      }
       case 'play-weapon':
         resolveCard(actionEl.getAttribute('data-card-id'), true);
         break;
@@ -1078,7 +1187,7 @@
         window.location.reload();
         break;
       case 'reset-all':
-        if (window.confirm('Apagar todo o progresso, histórico, bestiário e ajustes locais?')) {
+        if (window.confirm('Apagar todo o progresso, histórico, bestiário, conquistas e ajustes locais?')) {
           localStorage.removeItem(STORAGE_KEY);
           state = defaultState();
           renderAll();
@@ -1103,6 +1212,11 @@
       if (key === 'sound' && window.ScoundrelAudio) {
         window.ScoundrelAudio.setEnabled(!!el.checked);
       }
+      persistState();
+    } else if (action === 'toggle-curse') {
+      const key = el.getAttribute('data-key');
+      if (!state.settings.curses) state.settings.curses = {};
+      state.settings.curses[key] = !!el.checked;
       persistState();
     } else if (action === 'change-mode') {
       state.settings.mode = el.value;
