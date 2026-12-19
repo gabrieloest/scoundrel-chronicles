@@ -2,8 +2,22 @@
   'use strict';
 
   const STORAGE_KEY = 'scoundrel_chronicles_state_v1';
-  const SCHEMA_VERSION = 2;
-  const MAX_HP = 20;
+  const SCHEMA_VERSION = 4;
+  const XP_THRESHOLDS = [25, 55, 90];
+
+  const CLASS_INFO = {
+    rogue: { name: 'Ladino', maxHp: 20 },
+    paladin: { name: 'Paladino', maxHp: 22 },
+    barbarian: { name: 'Bárbaro', maxHp: 20 },
+    alchemist: { name: 'Alquimista', maxHp: 20 }
+  };
+
+  const BLESSING_POOL = [
+    { id: 'vitality', label: 'Vigor Antigo', desc: '+2 Vida Máx. e cura +2 HP' },
+    { id: 'sharpen', label: 'Afiar Lâmina', desc: '+1 de força na arma equipada (ou +3 HP se desarmado)' },
+    { id: 'cleanse', label: 'Purificar Aço', desc: 'Limpa o histórico de abates da arma atual' },
+    { id: 'rest', label: 'Fôlego do Abismo', desc: 'Cura +5 HP imediatamente' }
+  ];
 
   let deferredInstallPrompt = null;
   let isUnlocked = false;
@@ -14,6 +28,8 @@
       haptics: true,
       sound: true,
       confirmBarehanded: true,
+      mode: 'classic',
+      heroClass: 'rogue',
       onboardingDone: false,
       pinHash: null
     };
@@ -23,9 +39,9 @@
     return {
       version: SCHEMA_VERSION,
       settings: defaultSettings(),
-      bestiary: {}, // { 'S-14': { seen: true, slain: 0, deaths: 0 } }
+      bestiary: {},
       history: [],
-      game: createFreshGame('')
+      game: createFreshGame('', 'classic', 'rogue')
     };
   }
 
@@ -77,21 +93,37 @@
     return arr;
   }
 
-  function createFreshGame(seedText) {
+  function createFreshGame(seedText, mode, heroClass) {
+    const useMode = mode || 'classic';
+    const useClass = heroClass || 'rogue';
+    const maxHp = useMode === 'chronicles' ? (CLASS_INFO[useClass]?.maxHp || 20) : 20;
     const deck = shuffleDeck(buildDeck(), seedText || '');
     const room = [];
     while (room.length < 4 && deck.length > 0) {
       room.push(deck.shift());
     }
+    const hiddenCardId = useMode === 'chronicles' && room.length === 4 ? room[3].id : null;
+
     return {
+      mode: useMode,
+      heroClass: useClass,
+      maxHp,
+      hp: maxHp,
+      torch: 100,
+      xp: 0,
+      level: 0,
       deck,
       room,
       carriedCardId: null,
-      hp: MAX_HP,
-      weapon: null, // { card, slain: [] }
+      hiddenCardId,
+      weapon: null,
       potionUsedThisRoom: false,
       fledLastRoom: false,
       shrineTriggeredThisRoom: false,
+      rogueDoubleFleeUsed: false,
+      barbarianSmashReady: false,
+      barbarianSmashUsed: false,
+      storedPotion: null,
       roomsCleared: 0,
       monstersSlainRun: 0,
       slainBy: null,
@@ -100,7 +132,7 @@
       status: 'playing',
       score: 0,
       seed: seedText || '',
-      logs: ['Você desce para o abismo. Escolha 3 cartas ou fuja da sala.'],
+      logs: [`Você desce no modo ${useMode === 'chronicles' ? 'Crônicas (' + CLASS_INFO[useClass].name + ')' : 'Clássico'}.`],
       startedAt: new Date().toISOString()
     };
   }
@@ -151,6 +183,12 @@
     return String(rank);
   }
 
+  function getFloorName(roomsCleared) {
+    if (roomsCleared < 4) return 'Andar I • Catacumbas';
+    if (roomsCleared < 8) return 'Andar II • Minas de Moria';
+    return 'Andar III • Santuário do Abismo';
+  }
+
   function addLog(msg) {
     state.game.logs.unshift(msg);
     if (state.game.logs.length > 25) state.game.logs.length = 25;
@@ -174,6 +212,7 @@
 
   function canUseWeaponOn(weapon, monster) {
     if (!weapon) return false;
+    if (state.game.barbarianSmashReady) return true;
     return monster.rank <= weaponLimit(weapon);
   }
 
@@ -183,19 +222,20 @@
   }
 
   function generateChronicle(g, status) {
+    const modeTag = g.mode === 'chronicles' ? ` como ${CLASS_INFO[g.heroClass]?.name || 'Herói'}` : '';
     const weaponText = g.weapon
       ? `empunhando ${window.ScoundrelArt.getCardTitle(g.weapon.card)} (${g.weapon.card.rank}♦)`
       : 'de mãos vazias';
 
     if (status === 'victory') {
-      if (g.hp === MAX_HP) {
-        return `Lenda intacta! Após atravessar ${g.roomsCleared} salões e abater ${g.monstersSlainRun} criaturas, você emergiu do abismo sem um arranhão, ${weaponText}.`;
+      if (g.hp >= g.maxHp) {
+        return `Lenda intacta${modeTag}! Após atravessar ${g.roomsCleared} salões e abater ${g.monstersSlainRun} criaturas, você emergiu do abismo sem um arranhão, ${weaponText}.`;
       }
-      return `Sobrevivente do abismo: com apenas ${g.hp} de Vida restante e ${g.monstersSlainRun} inimigos caídos, você conquistou a masmorra ${weaponText}.`;
+      return `Sobrevivente do abismo${modeTag}: com apenas ${g.hp} de Vida restante e ${g.monstersSlainRun} inimigos caídos, você conquistou a masmorra ${weaponText}.`;
     }
 
     const killer = g.slainBy ? window.ScoundrelArt.getCardTitle(g.slainBy) : 'a escuridão';
-    return `No ${g.roomsCleared + 1}º salão, após derrotar ${g.monstersSlainRun} criaturas, seu sangue escorreu diante de ${killer} enquanto lutava ${weaponText}.`;
+    return `No ${g.roomsCleared + 1}º salão${modeTag}, após derrotar ${g.monstersSlainRun} criaturas, seu sangue escorreu diante de ${killer} enquanto lutava ${weaponText}.`;
   }
 
   function finalizeGame(status) {
@@ -207,7 +247,7 @@
       if (window.ScoundrelAudio) window.ScoundrelAudio.defeat();
     } else {
       let score = g.hp;
-      if (g.hp === MAX_HP && g.lastCardResolved && g.lastCardResolved.type === 'potion') {
+      if (g.hp === g.maxHp && g.lastCardResolved && g.lastCardResolved.type === 'potion') {
         score += g.lastCardResolved.rank;
       }
       g.score = score;
@@ -225,12 +265,66 @@
       hp: g.hp,
       roomsCleared: g.roomsCleared,
       seed: g.seed || 'aleatório',
+      mode: g.mode,
       chronicle: g.chronicle
     });
     if (state.history.length > 100) state.history.length = 100;
 
     persistState();
     showGameOverOverlay();
+  }
+
+  function checkLevelUp() {
+    const g = state.game;
+    if (g.mode !== 'chronicles' || g.status !== 'playing') return;
+    const nextThreshold = XP_THRESHOLDS[g.level];
+    if (nextThreshold && g.xp >= nextThreshold) {
+      g.level += 1;
+      const shuffled = BLESSING_POOL.slice().sort(() => Math.random() - 0.5);
+      const choices = shuffled.slice(0, 2);
+      const container = document.getElementById('blessing-options');
+      if (container) {
+        container.innerHTML = choices.map((b) => `
+          <button class="btn btn-primary" type="button" data-action="pick-blessing" data-blessing-id="${b.id}">
+            <strong>${b.label}</strong><br/>
+            <span style="font-size:0.76rem;font-weight:400;">${b.desc}</span>
+          </button>
+        `).join('');
+      }
+      showOverlay('blessing-overlay');
+    }
+  }
+
+  function applyBlessing(id) {
+    const g = state.game;
+    if (id === 'vitality') {
+      g.maxHp += 2;
+      g.hp = Math.min(g.maxHp, g.hp + 2);
+      addLog('Bênção Vigor Antigo: +2 HP máximo e +2 HP atual.');
+    } else if (id === 'sharpen') {
+      if (g.weapon) {
+        g.weapon.card.rank += 1;
+        addLog('Bênção Afiar Lâmina: sua arma agora vale +1.');
+      } else {
+        g.hp = Math.min(g.maxHp, g.hp + 3);
+        addLog('Bênção Afiar Lâmina (desarmado): recuperou +3 HP.');
+      }
+    } else if (id === 'cleanse') {
+      if (g.weapon) {
+        g.weapon.slain = [];
+        addLog('Bênção Purificar Aço: histórico da arma limpo!');
+      } else {
+        g.hp = Math.min(g.maxHp, g.hp + 3);
+        addLog('Bênção Purificar Aço (desarmado): recuperou +3 HP.');
+      }
+    } else if (id === 'rest') {
+      g.hp = Math.min(g.maxHp, g.hp + 5);
+      addLog('Bênção Fôlego do Abismo: recuperou +5 HP.');
+    }
+    if (window.ScoundrelAudio) window.ScoundrelAudio.potion();
+    hideOverlay('blessing-overlay');
+    persistState();
+    renderAll();
   }
 
   function checkShrineEvent() {
@@ -259,9 +353,19 @@
       g.potionUsedThisRoom = false;
       g.fledLastRoom = false;
       g.shrineTriggeredThisRoom = false;
+
+      if (g.mode === 'chronicles') {
+        g.torch = Math.max(0, (g.torch ?? 100) - 10);
+        if (g.torch === 0) {
+          addLog('A tocha se apagou! Monstros causam +1 de dano na escuridão.');
+        }
+      }
+
       while (g.room.length < 4 && g.deck.length > 0) {
         g.room.push(g.deck.shift());
       }
+      g.hiddenCardId = g.mode === 'chronicles' && g.room.length === 4 ? g.room[3].id : null;
+
       addLog(`Nova sala (${g.room.length} cartas).`);
       if (window.ScoundrelAudio) window.ScoundrelAudio.cardFlip();
       checkShrineEvent();
@@ -274,7 +378,19 @@
     if (idx === -1) return null;
     const [card] = g.room.splice(idx, 1);
     if (g.carriedCardId === cardId) g.carriedCardId = null;
+    if (g.hiddenCardId === cardId) g.hiddenCardId = null;
     return card;
+  }
+
+  function revealHiddenIfAny() {
+    const g = state.game;
+    if (g.hiddenCardId) {
+      const hidden = g.room.find((c) => c.id === g.hiddenCardId);
+      g.hiddenCardId = null;
+      if (hidden) {
+        addLog(`Carta oculta revelada: ${window.ScoundrelArt.getCardTitle(hidden)} (${rankLabel(hidden.rank)}${suitSymbol(hidden.suit)}).`);
+      }
+    }
   }
 
   function pulseHudClass(cls) {
@@ -288,51 +404,78 @@
   function resolveCard(cardId, useWeapon) {
     const g = state.game;
     if (g.status !== 'playing') return;
+    if (g.hiddenCardId === cardId) {
+      addLog('Resolva outra carta primeiro para revelar a emboscada!');
+      renderLogs();
+      return;
+    }
     const card = g.room.find((c) => c.id === cardId);
     if (!card) return;
+
+    const darkPenalty = (g.mode === 'chronicles' && (g.torch ?? 100) === 0) ? 1 : 0;
 
     if (card.type === 'weapon') {
       removeCardFromRoom(cardId);
       g.weapon = { card, slain: [] };
+      g.barbarianSmashReady = false;
       g.lastCardResolved = card;
       addLog(`Equipou ${window.ScoundrelArt.getCardTitle(card)} (${card.rank}♦).`);
       if (window.ScoundrelAudio) window.ScoundrelAudio.equipWeapon();
       vibrate(25);
       pulseHudClass('weapon-glow');
+      revealHiddenIfAny();
     } else if (card.type === 'potion') {
       removeCardFromRoom(cardId);
       g.lastCardResolved = card;
       if (g.potionUsedThisRoom) {
-        addLog(`Poção descartada (${card.rank}♥): já usou 1 nesta sala.`);
+        if (g.mode === 'chronicles' && g.heroClass === 'alchemist' && !g.storedPotion) {
+          g.storedPotion = card;
+          addLog(`Alquimista: guardou ${card.rank}♥ no cinto!`);
+        } else {
+          addLog(`Poção descartada (${card.rank}♥): já usou 1 nesta sala.`);
+        }
         if (window.ScoundrelAudio) window.ScoundrelAudio.cardFlip();
       } else {
+        const bonus = (g.mode === 'chronicles' && g.heroClass === 'paladin') ? 1 : 0;
         const before = g.hp;
-        g.hp = Math.min(MAX_HP, g.hp + card.rank);
+        g.hp = Math.min(g.maxHp, g.hp + card.rank + bonus);
         g.potionUsedThisRoom = true;
-        addLog(`Bebeu ${window.ScoundrelArt.getCardTitle(card)}: +${g.hp - before} HP.`);
+        addLog(`Bebeu ${window.ScoundrelArt.getCardTitle(card)}: +${g.hp - before} HP${bonus ? ' (+1 Paladino)' : ''}.`);
         if (window.ScoundrelAudio) window.ScoundrelAudio.potion();
       }
       vibrate(20);
+      revealHiddenIfAny();
     } else if (card.type === 'monster') {
       const allowed = useWeapon && canUseWeaponOn(g.weapon, card);
       if (!allowed && useWeapon) return;
 
+      const totalAttack = card.rank + darkPenalty;
+
       if (!useWeapon && g.weapon && state.settings.confirmBarehanded) {
-        const ok = window.confirm(`Enfrentar ${window.ScoundrelArt.getCardTitle(card)} (${card.rank}) DESARMADO e receber ${card.rank} de dano?`);
+        const ok = window.confirm(`Enfrentar ${window.ScoundrelArt.getCardTitle(card)} (${card.rank}${darkPenalty ? '+1 escuro' : ''}) DESARMADO e receber ${totalAttack} de dano?`);
         if (!ok) return;
       }
 
       removeCardFromRoom(cardId);
       g.lastCardResolved = card;
 
-      let dmg = card.rank;
+      let dmg = totalAttack;
       if (allowed) {
-        dmg = Math.max(0, card.rank - g.weapon.card.rank);
-        g.weapon.slain.push(card);
-        addLog(`Abateu ${window.ScoundrelArt.getCardTitle(card)} (${card.rank}${suitSymbol(card.suit)}) com arma. Dano: ${dmg}.`);
+        if (g.barbarianSmashReady) {
+          const smashVal = g.weapon.card.rank * 2;
+          dmg = Math.max(0, totalAttack - smashVal);
+          addLog(`FÚRIA BÁRBARA! Quebrou ${g.weapon.card.rank}♦ (força ${smashVal}) contra ${window.ScoundrelArt.getCardTitle(card)}. Dano: ${dmg}.`);
+          g.weapon = null;
+          g.barbarianSmashReady = false;
+          g.barbarianSmashUsed = true;
+        } else {
+          dmg = Math.max(0, totalAttack - g.weapon.card.rank);
+          g.weapon.slain.push(card);
+          addLog(`Abateu ${window.ScoundrelArt.getCardTitle(card)} (${card.rank}${suitSymbol(card.suit)}) com arma. Dano: ${dmg}${darkPenalty ? ' (+1 escuro)' : ''}.`);
+        }
         if (window.ScoundrelAudio) window.ScoundrelAudio.slash(dmg > 0);
       } else {
-        addLog(`Combateu ${window.ScoundrelArt.getCardTitle(card)} (${card.rank}${suitSymbol(card.suit)}) desarmado. Dano: ${dmg}.`);
+        addLog(`Combateu ${window.ScoundrelArt.getCardTitle(card)} (${card.rank}${suitSymbol(card.suit)}) desarmado. Dano: ${dmg}${darkPenalty ? ' (+1 escuro)' : ''}.`);
         if (window.ScoundrelAudio) window.ScoundrelAudio.hit();
       }
 
@@ -350,8 +493,11 @@
         return;
       } else {
         g.monstersSlainRun += 1;
+        g.xp += card.rank;
         recordBestiary(card, 'slain');
+        checkLevelUp();
       }
+      revealHiddenIfAny();
     }
 
     advanceRoomIfNeeded();
@@ -362,7 +508,8 @@
   function fleeRoom() {
     const g = state.game;
     if (g.status !== 'playing') return;
-    if (g.fledLastRoom) {
+    const canDoubleFlee = g.mode === 'chronicles' && g.heroClass === 'rogue' && !g.rogueDoubleFleeUsed;
+    if (g.fledLastRoom && !canDoubleFlee) {
       addLog('Você não pode fugir de duas salas seguidas!');
       renderLogs();
       return;
@@ -371,6 +518,13 @@
       addLog('Só é possível fugir com as 4 cartas ainda na sala.');
       renderLogs();
       return;
+    }
+    if (g.fledLastRoom && canDoubleFlee) {
+      g.rogueDoubleFleeUsed = true;
+      addLog('Ladino usou Fuga Dupla!');
+    }
+    if (g.mode === 'chronicles') {
+      g.torch = Math.max(0, (g.torch ?? 100) - 20);
     }
     while (g.room.length > 0) {
       g.deck.push(g.room.shift());
@@ -382,7 +536,8 @@
     while (g.room.length < 4 && g.deck.length > 0) {
       g.room.push(g.deck.shift());
     }
-    addLog('Você fugiu! As 4 cartas voltaram ao fundo da masmorra.');
+    g.hiddenCardId = g.mode === 'chronicles' && g.room.length === 4 ? g.room[3].id : null;
+    addLog(`Você fugiu! As 4 cartas voltaram ao fundo.${g.mode === 'chronicles' ? ' Tocha -20%.' : ''}`);
     if (window.ScoundrelAudio) window.ScoundrelAudio.flee();
     vibrate(25);
     checkShrineEvent();
@@ -391,9 +546,10 @@
   }
 
   function startNewRun(seedText) {
-    state.game = createFreshGame(seedText || '');
+    state.game = createFreshGame(seedText || '', state.settings.mode, state.settings.heroClass);
     hideOverlay('gameover-overlay');
     hideOverlay('event-overlay');
+    hideOverlay('blessing-overlay');
     if (window.ScoundrelAudio) window.ScoundrelAudio.cardFlip();
     persistState();
     renderAll();
@@ -413,10 +569,11 @@
   function renderHud() {
     const g = state.game;
     const el = document.getElementById('hud-section');
-    const hpPct = Math.max(0, Math.min(100, (g.hp / MAX_HP) * 100));
+    const hpPct = Math.max(0, Math.min(100, (g.hp / g.maxHp) * 100));
     const lim = weaponLimit(g.weapon);
-    const limText = !g.weapon ? '—' : lim === Infinity ? 'Sem limite' : `≤ ${lim}`;
-    const fleeBadge = g.fledLastRoom
+    const limText = !g.weapon ? '—' : g.barbarianSmashReady ? 'FÚRIA (x2)' : lim === Infinity ? 'Sem limite' : `≤ ${lim}`;
+    const canDoubleFlee = g.mode === 'chronicles' && g.heroClass === 'rogue' && !g.rogueDoubleFleeUsed;
+    const fleeBadge = g.fledLastRoom && !canDoubleFlee
       ? '<span class="badge warn">Fuga bloqueada</span>'
       : '<span class="badge ok">Pode fugir</span>';
 
@@ -431,12 +588,46 @@
          </div>`
       : '';
 
+    let torchHtml = '';
+    let classBarHtml = '';
+    if (g.mode === 'chronicles') {
+      const torch = g.torch ?? 100;
+      const floorName = getFloorName(g.roomsCleared);
+      torchHtml = `
+        <div class="torch-row">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <span style="color:${torch === 0 ? '#fda4af' : '#facc15'};font-weight:600;">${torch === 0 ? 'Escuridão (+1 dano)' : 'Tocha: ' + torch + '%'}</span>
+            <span style="color:var(--text-muted);">${floorName}</span>
+          </div>
+          <div class="torch-bar"><div class="torch-fill" style="width:${torch}%"></div></div>
+        </div>
+      `;
+
+      const nextXp = XP_THRESHOLDS[g.level] || g.xp || 1;
+      const xpPct = Math.min(100, Math.round((g.xp / nextXp) * 100));
+      let actionBtn = '';
+      if (g.heroClass === 'barbarian' && g.weapon && !g.barbarianSmashUsed) {
+        actionBtn = `<button class="btn btn-sm ${g.barbarianSmashReady ? 'btn-danger' : 'btn-primary'}" type="button" data-action="barbarian-smash">${g.barbarianSmashReady ? 'Fúria Armado!' : 'Quebrar Arma'}</button>`;
+      } else if (g.heroClass === 'alchemist' && g.storedPotion) {
+        actionBtn = `<button class="btn btn-primary btn-sm" type="button" data-action="drink-stored">Beber ${g.storedPotion.rank}♥</button>`;
+      }
+      classBarHtml = `
+        <div class="class-bar">
+          <div style="flex:1;">
+            <strong style="color:var(--accent);">${CLASS_INFO[g.heroClass]?.name || 'Herói'}</strong> • XP ${g.xp}${XP_THRESHOLDS[g.level] ? '/' + XP_THRESHOLDS[g.level] : ' (MÁX)'}
+            <div class="xp-bar"><div class="xp-fill" style="width:${xpPct}%"></div></div>
+          </div>
+          ${actionBtn}
+        </div>
+      `;
+    }
+
     el.innerHTML = `
       <div class="hud">
         <div class="hero-portrait">${window.ScoundrelArt.getHeroPortraitSvg(g.hp, !!g.weapon)}</div>
         <div class="hud-stats">
           <div class="hud-row">
-            <strong>Vida: ${g.hp} / ${MAX_HP}</strong>
+            <strong>Vida: ${g.hp} / ${g.maxHp}</strong>
             ${fleeBadge}
           </div>
           <div class="hp-bar"><div class="hp-fill" style="width:${hpPct}%"></div></div>
@@ -454,15 +645,31 @@
         <div class="slain-pills">${slainHtml}</div>
       </div>
       ${notchesHtml}
+      ${torchHtml}
+      ${classBarHtml}
     `;
   }
 
   function renderRoom() {
     const g = state.game;
     const el = document.getElementById('room-section');
-    const canFlee = g.status === 'playing' && !g.fledLastRoom && g.room.length === 4;
+    const canDoubleFlee = g.mode === 'chronicles' && g.heroClass === 'rogue' && !g.rogueDoubleFleeUsed;
+    const canFlee = g.status === 'playing' && (!g.fledLastRoom || canDoubleFlee) && g.room.length === 4;
+    const darkPenalty = (g.mode === 'chronicles' && (g.torch ?? 100) === 0) ? 1 : 0;
 
     const cardsHtml = g.room.map((card) => {
+      if (g.hiddenCardId === card.id) {
+        return `
+          <article class="card-tile hidden-card">
+            <div class="card-back">
+              <div class="card-back-rune">?</div>
+              <div style="font-size:0.78rem;font-weight:700;">Emboscada</div>
+              <div style="font-size:0.68rem;color:var(--text-muted);">Resolva outra carta para revelar</div>
+            </div>
+          </article>
+        `;
+      }
+
       const carried = g.carriedCardId === card.id ? ' carried' : '';
       const title = window.ScoundrelArt.getCardTitle(card);
       const art = window.ScoundrelArt.getCardSvg(card);
@@ -470,21 +677,23 @@
       let actions = '';
 
       if (card.type === 'monster') {
+        const totalAttack = card.rank + darkPenalty;
         const wAllowed = canUseWeaponOn(g.weapon, card);
-        const wDmg = wAllowed ? Math.max(0, card.rank - g.weapon.card.rank) : card.rank;
-        meta = `Dano base: ${card.rank}`;
+        const effWeapon = g.barbarianSmashReady && g.weapon ? g.weapon.card.rank * 2 : (g.weapon ? g.weapon.card.rank : 0);
+        const wDmg = wAllowed ? Math.max(0, totalAttack - effWeapon) : totalAttack;
+        meta = `Dano base: ${card.rank}${darkPenalty ? ' (+1 escuro)' : ''}`;
         if (wAllowed) {
-          actions += `<button class="btn btn-primary btn-sm" type="button" data-action="play-weapon" data-card-id="${card.id}">Usar arma (dano ${wDmg})</button>`;
+          actions += `<button class="btn btn-primary btn-sm" type="button" data-action="play-weapon" data-card-id="${card.id}">${g.barbarianSmashReady ? 'Fúria' : 'Usar arma'} (dano ${wDmg})</button>`;
         } else if (g.weapon) {
           meta += ` • Acima do limite (${weaponLimit(g.weapon)})`;
         }
-        actions += `<button class="btn btn-danger btn-sm" type="button" data-action="play-bare" data-card-id="${card.id}">Desarmado (dano ${card.rank})</button>`;
+        actions += `<button class="btn btn-danger btn-sm" type="button" data-action="play-bare" data-card-id="${card.id}">Desarmado (dano ${totalAttack})</button>`;
       } else if (card.type === 'weapon') {
         meta = `Reduz dano em ${card.rank}`;
         actions = `<button class="btn btn-primary btn-sm" type="button" data-action="play-bare" data-card-id="${card.id}">Equipar ${card.rank}♦</button>`;
       } else {
-        meta = g.potionUsedThisRoom ? 'Já usou poção (descarta)' : `Cura até +${card.rank} HP`;
-        actions = `<button class="btn btn-sm" type="button" data-action="play-bare" data-card-id="${card.id}">${g.potionUsedThisRoom ? 'Descartar' : 'Beber'} ${card.rank}♥</button>`;
+        meta = g.potionUsedThisRoom ? 'Já usou poção' : `Cura até +${card.rank} HP`;
+        actions = `<button class="btn btn-sm" type="button" data-action="play-bare" data-card-id="${card.id}">${g.potionUsedThisRoom ? (g.mode === 'chronicles' && g.heroClass === 'alchemist' && !g.storedPotion ? 'Guardar' : 'Descartar') : 'Beber'} ${card.rank}♥</button>`;
       }
 
       return `
@@ -531,9 +740,7 @@
       const info = state.bestiary[c.id];
       const unlocked = !!(info && info.seen);
       const name = unlocked ? window.ScoundrelArt.getCardTitle(c) : '???';
-      const stats = unlocked
-        ? `⚔️ ${info.slain} • 💀 ${info.deaths}`
-        : 'Não descoberto';
+      const stats = unlocked ? `⚔️ ${info.slain} • 💀 ${info.deaths}` : 'Não descoberto';
       return `
         <div class="comp-card${unlocked ? '' : ' locked'}">
           ${window.ScoundrelArt.getCardSvg(c)}
@@ -590,6 +797,10 @@
     const soundEl = document.getElementById('opt-sound');
     if (soundEl) soundEl.checked = state.settings.sound !== false;
     document.getElementById('opt-confirm-bare').checked = !!state.settings.confirmBarehanded;
+    const modeEl = document.getElementById('opt-mode');
+    if (modeEl) modeEl.value = state.settings.mode || 'classic';
+    const classEl = document.getElementById('opt-class');
+    if (classEl) classEl.value = state.settings.heroClass || 'rogue';
     if (window.ScoundrelAudio) {
       window.ScoundrelAudio.setEnabled(state.settings.sound !== false);
     }
@@ -745,8 +956,30 @@
       case 'flee-room':
         fleeRoom();
         break;
+      case 'barbarian-smash':
+        if (state.game.weapon && !state.game.barbarianSmashUsed) {
+          state.game.barbarianSmashReady = !state.game.barbarianSmashReady;
+          addLog(state.game.barbarianSmashReady ? 'Fúria Bárbara armada para o próximo golpe!' : 'Fúria Bárbara cancelada.');
+          renderAll();
+        }
+        break;
+      case 'drink-stored':
+        if (state.game.storedPotion) {
+          const p = state.game.storedPotion;
+          const before = state.game.hp;
+          state.game.hp = Math.min(state.game.maxHp, state.game.hp + p.rank);
+          state.game.storedPotion = null;
+          addLog(`Alquimista bebeu a poção do cinto: +${state.game.hp - before} HP.`);
+          if (window.ScoundrelAudio) window.ScoundrelAudio.potion();
+          persistState();
+          renderAll();
+        }
+        break;
+      case 'pick-blessing':
+        applyBlessing(actionEl.getAttribute('data-blessing-id'));
+        break;
       case 'event-pray':
-        state.game.hp = Math.min(MAX_HP, state.game.hp + 3);
+        state.game.hp = Math.min(state.game.maxHp, state.game.hp + 3);
         addLog('Altar Esquecido: você rezou e recuperou +3 HP.');
         if (window.ScoundrelAudio) window.ScoundrelAudio.potion();
         hideOverlay('event-overlay');
@@ -824,6 +1057,7 @@
           hideOverlay('pin-overlay');
           hideOverlay('gameover-overlay');
           hideOverlay('event-overlay');
+          hideOverlay('blessing-overlay');
           document.getElementById('runtime-error-box').style.display = 'none';
         }
         break;
@@ -841,6 +1075,12 @@
       if (key === 'sound' && window.ScoundrelAudio) {
         window.ScoundrelAudio.setEnabled(!!el.checked);
       }
+      persistState();
+    } else if (action === 'change-mode') {
+      state.settings.mode = el.value;
+      persistState();
+    } else if (action === 'change-class') {
+      state.settings.heroClass = el.value;
       persistState();
     } else if (action === 'filter-history') {
       historyFilter = el.value;
