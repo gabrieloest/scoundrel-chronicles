@@ -153,17 +153,26 @@ select {
 }
 
 .btn-primary {
-  background-color: #c89a34;
-  background-image:
-    linear-gradient(180deg, rgba(255, 242, 194, 0.42) 0%, rgba(120, 82, 14, 0.45) 100%),
-    url('./assets/ui/stone-bg.webp');
+  background-color: #d4a843;
+  background-image: linear-gradient(180deg, #ecd07c 0%, #c89a34 55%, #9e741e 100%);
+  background-blend-mode: normal;
   color: #161006;
-  border-color: #f3dc98;
-  text-shadow: 0 1px 0 rgba(255, 240, 200, 0.4);
+  border-color: #f6e3a8;
+  text-shadow: 0 1px 0 rgba(255, 245, 210, 0.45);
   box-shadow:
-    inset 0 1px 0 rgba(255, 250, 225, 0.5),
-    inset 0 -2px 0 rgba(92, 62, 10, 0.6),
+    inset 0 1px 0 rgba(255, 250, 225, 0.65),
+    inset 0 -2px 0 rgba(82, 54, 8, 0.65),
     0 3px 8px rgba(0, 0, 0, 0.55);
+}
+
+#blessing-options .btn-primary {
+  background-color: #241f27;
+  background-image:
+    linear-gradient(180deg, rgba(212, 168, 67, 0.16) 0%, rgba(18, 16, 20, 0.9) 100%),
+    url('./assets/ui/stone-bg.webp');
+  color: #f3efe6;
+  border-color: #d4a843;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
 }
 
 .btn-danger {
@@ -909,4 +918,101 @@ select {
     background: #fff;
     color: #000;
   }
+}
+
+/* v14: Microanimações, Vinheta de Tela e Popup Central */
+#fx-vignette {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 140;
+  opacity: 0;
+  transition: opacity 0.12s ease-out;
+}
+
+#fx-vignette.dmg {
+  background: radial-gradient(circle, transparent 45%, rgba(225, 29, 72, 0.55) 100%);
+  animation: vignetteFlash 0.42s ease-out;
+}
+
+#fx-vignette.heal {
+  background: radial-gradient(circle, transparent 50%, rgba(82, 183, 136, 0.42) 100%);
+  animation: vignetteFlash 0.48s ease-out;
+}
+
+#fx-vignette.gold {
+  background: radial-gradient(circle, transparent 52%, rgba(212, 168, 67, 0.38) 100%);
+  animation: vignetteFlash 0.4s ease-out;
+}
+
+@keyframes vignetteFlash {
+  0% { opacity: 0; }
+  20% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+#fx-toast {
+  position: fixed;
+  top: 44%;
+  left: 50%;
+  transform: translate(-50%, -50%) scale(0.85);
+  pointer-events: none;
+  z-index: 150;
+  opacity: 0;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-weight: 700;
+  font-size: 1.45rem;
+  letter-spacing: 0.04em;
+  padding: 8px 18px;
+  border-radius: 10px;
+  white-space: nowrap;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.9);
+  background: rgba(13, 12, 16, 0.86);
+  border: 1.5px solid var(--accent);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.7);
+}
+
+#fx-toast.show {
+  animation: fxFloat 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+#fx-toast.dmg {
+  color: #fda4af;
+  border-color: #e11d48;
+  box-shadow: 0 0 20px rgba(225, 29, 72, 0.45), 0 8px 24px rgba(0, 0, 0, 0.7);
+}
+
+#fx-toast.heal {
+  color: #a7f3d0;
+  border-color: #52b788;
+  box-shadow: 0 0 20px rgba(82, 183, 136, 0.4), 0 8px 24px rgba(0, 0, 0, 0.7);
+}
+
+#fx-toast.gold {
+  color: var(--accent-bright);
+  border-color: var(--accent);
+  box-shadow: 0 0 20px rgba(212, 168, 67, 0.45), 0 8px 24px rgba(0, 0, 0, 0.7);
+}
+
+@keyframes fxFloat {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -40%) scale(0.75);
+  }
+  18% {
+    opacity: 1;
+    transform: translate(-50%, -52%) scale(1.08);
+  }
+  70% {
+    opacity: 1;
+    transform: translate(-50%, -68%) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -88%) scale(0.95);
+  }
+}
+
+.room-shake {
+  animation: shake 0.32s ease;
 }
