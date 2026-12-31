@@ -18,7 +18,7 @@
     <header class="app-header">
       <div class="brand">
         <h1>Scoundrel Chronicles</h1>
-        <span>v15 • Masmorra de 44 Cartas</span>
+        <span>v16 • Masmorra de 44 Cartas</span>
       </div>
       <div class="header-actions">
         <button id="install-btn" type="button" aria-label="Instalar aplicativo">Instalar</button>
@@ -254,6 +254,18 @@
         Sua experiência despertou uma dádiva. Escolha uma para continuar:
       </p>
       <div id="blessing-options" style="display:flex;flex-direction:column;gap:8px;"></div>
+    </div>
+  </div>
+
+  <!-- Overlay: Diálogo Customizado (substitui alert/confirm) -->
+  <div id="dialog-overlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="dialog-title">
+    <div class="overlay-card dialog-card">
+      <h2 id="dialog-title" class="serif" style="color:var(--accent);">Aviso</h2>
+      <p id="dialog-msg" style="font-size:0.88rem;color:var(--text);margin:0;line-height:1.45;"></p>
+      <div id="dialog-actions" style="display:flex;gap:8px;justify-content:flex-end;">
+        <button id="dialog-cancel-btn" class="btn btn-sm" type="button">Cancelar</button>
+        <button id="dialog-ok-btn" class="btn btn-primary btn-sm" type="button">Confirmar</button>
+      </div>
     </div>
   </div>
 

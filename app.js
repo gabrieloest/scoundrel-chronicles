@@ -362,7 +362,7 @@
     try {
       if (navigator.clipboard && navigator.clipboard.writeText) {
         await navigator.clipboard.writeText(text);
-        alert("Resumo copiado para a área de transferência!");
+        notify("📋 Resumo copiado!", "heal");
         return;
       }
     } catch (_) {}
@@ -578,7 +578,7 @@
     }
   }
 
-  function resolveCard(cardId, useWeapon) {
+  async function resolveCard(cardId, useWeapon) {
     const g = state.game;
     if (g.status !== "playing") return;
     if (g.hiddenCardId === cardId) {
@@ -652,8 +652,10 @@
       const totalAttack = card.rank + darkPenalty + abyssPenalty;
 
       if (!useWeapon && g.weapon && state.settings.confirmBarehanded) {
-        const ok = window.confirm(
-          `Enfrentar ${window.ScoundrelArt.getCardTitle(card)} (${totalAttack}) DESARMADO e receber ${totalAttack} de dano?`,
+        const ok = await showConfirm(
+          "Combate Desarmado",
+          `Enfrentar ${window.ScoundrelArt.getCardTitle(card)} (${totalAttack}) desarmado e receber ${totalAttack} de dano?`,
+          { okText: "Enfrentar", cancelText: "Voltar", danger: true },
         );
         if (!ok) return;
       }
@@ -1177,6 +1179,44 @@
     if (el) el.classList.remove("active");
   }
 
+  function notify(msg, type) {
+    triggerFx(msg, type || "gold", false);
+  }
+
+  function showConfirm(title, message, options) {
+    const opts = options || {};
+    return new Promise((resolve) => {
+      const overlay = document.getElementById("dialog-overlay");
+      const titleEl = document.getElementById("dialog-title");
+      const msgEl = document.getElementById("dialog-msg");
+      const okBtn = document.getElementById("dialog-ok-btn");
+      const cancelBtn = document.getElementById("dialog-cancel-btn");
+
+      if (!overlay || !okBtn || !cancelBtn) {
+        resolve(false);
+        return;
+      }
+
+      titleEl.textContent = title || "Confirmação";
+      msgEl.textContent = message || "";
+      okBtn.textContent = opts.okText || "Confirmar";
+      okBtn.className = `btn btn-sm ${opts.danger ? "btn-danger" : "btn-primary"}`;
+      cancelBtn.textContent = opts.cancelText || "Cancelar";
+      cancelBtn.style.display = opts.alertOnly ? "none" : "inline-block";
+
+      const cleanup = (result) => {
+        okBtn.onclick = null;
+        cancelBtn.onclick = null;
+        hideOverlay("dialog-overlay");
+        resolve(result);
+      };
+
+      okBtn.onclick = () => cleanup(true);
+      cancelBtn.onclick = () => cleanup(false);
+      showOverlay("dialog-overlay");
+    });
+  }
+
   function showGameOverOverlay() {
     const g = state.game;
     document.getElementById("go-title").textContent =
@@ -1449,12 +1489,13 @@
       case "reload-app":
         window.location.reload();
         break;
-      case "reset-all":
-        if (
-          window.confirm(
-            "Apagar todo o progresso, histórico, bestiário, conquistas e ajustes locais?",
-          )
-        ) {
+      case "reset-all": {
+        const ok = await showConfirm(
+          "Resetar Dados",
+          "Apagar todo o progresso, histórico, bestiário, conquistas e ajustes locais?",
+          { okText: "Apagar tudo", cancelText: "Cancelar", danger: true },
+        );
+        if (ok) {
           localStorage.removeItem(STORAGE_KEY);
           state = defaultState();
           renderAll();
@@ -1463,8 +1504,10 @@
           hideOverlay("event-overlay");
           hideOverlay("blessing-overlay");
           document.getElementById("runtime-error-box").style.display = "none";
+          notify("Dados resetados", "gold");
         }
         break;
+      }
     }
   });
 

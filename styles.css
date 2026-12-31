@@ -900,6 +900,19 @@ select {
   animation: goldPulse 0.45s ease-out;
 }
 
+/* v16: Modal de Diálogo Customizado (substitui alert/confirm) */
+#dialog-overlay {
+  z-index: 160;
+}
+
+.dialog-card {
+  gap: 14px;
+}
+
+#dialog-actions .btn {
+  min-width: 96px;
+}
+
 @media print {
   .bottom-nav,
   .app-header,
