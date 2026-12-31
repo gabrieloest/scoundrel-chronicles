@@ -1,4 +1,4 @@
-const CACHE_NAME = 'scoundrel-chronicles-cache-v8';
+const CACHE_NAME = 'scoundrel-chronicles-cache-v9';
 const BASE_PATH = '/scoundrel-chronicles';
 
 const CORE_ASSETS = [
@@ -38,7 +38,7 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
-  const isLocalAsset =
+  const isLocalCode =
     request.mode === 'navigate' ||
     url.pathname.endsWith('.html') ||
     url.pathname.endsWith('.css') ||
@@ -46,7 +46,7 @@ self.addEventListener('fetch', (event) => {
     url.pathname.endsWith('.json') ||
     url.pathname === `${BASE_PATH}/`;
 
-  if (isLocalAsset) {
+  if (isLocalCode) {
     event.respondWith(
       fetch(request)
         .then((response) => {
@@ -69,6 +69,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // Cache-First para imagens WebP e demais ativos estáticos locais
   event.respondWith(
     caches.match(request, { ignoreSearch: true }).then((cached) => {
       if (cached) return cached;

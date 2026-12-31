@@ -353,7 +353,7 @@ select {
 .card-art {
   width: 100%;
   aspect-ratio: 1 / 1;
-  max-height: 72px;
+  max-height: 104px;
   display: flex;
   align-items: center;
   justify-content: center;

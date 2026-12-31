@@ -727,7 +727,7 @@
 
     el.innerHTML = `
       <div class="hud">
-        <div class="hero-portrait">${window.ScoundrelArt.getHeroPortraitSvg(g.hp, !!g.weapon)}</div>
+        <div class="hero-portrait">${window.ScoundrelArt.getHeroPortraitHtml(g.hp, !!g.weapon)}</div>
         <div class="hud-stats">
           <div class="hud-row">
             <strong>Vida: ${g.hp} / ${g.maxHp}</strong>
@@ -775,7 +775,7 @@
 
       const carried = g.carriedCardId === card.id ? ' carried' : '';
       const title = window.ScoundrelArt.getCardTitle(card);
-      const art = window.ScoundrelArt.getCardSvg(card);
+      const art = window.ScoundrelArt.getCardArtHtml(card);
       let meta = '';
       let actions = '';
 
@@ -852,7 +852,7 @@
       const stats = unlocked ? `⚔️ ${info.slain} • 💀 ${info.deaths}` : 'Não descoberto';
       return `
         <div class="comp-card${unlocked ? '' : ' locked'}">
-          ${window.ScoundrelArt.getCardSvg(c)}
+          ${window.ScoundrelArt.getCardArtHtml(c)}
           <div><strong>${rankLabel(c.rank)}${suitSymbol(c.suit)}</strong></div>
           <div style="color:var(--text-muted);">${name}</div>
           <div style="font-size:0.65rem;color:var(--accent);margin-top:2px;">${stats}</div>
