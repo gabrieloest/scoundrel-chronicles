@@ -1,5 +1,5 @@
-const CACHE_NAME = 'scoundrel-chronicles-cache-v9';
-const BASE_PATH = '/scoundrel-chronicles';
+const CACHE_NAME = "scoundrel-chronicles-cache-v10";
+const BASE_PATH = "/scoundrel-chronicles";
 
 const CORE_ASSETS = [
   `${BASE_PATH}/`,
@@ -8,42 +8,44 @@ const CORE_ASSETS = [
   `${BASE_PATH}/assets-art.js`,
   `${BASE_PATH}/audio-fx.js`,
   `${BASE_PATH}/app.js`,
-  `${BASE_PATH}/manifest.json`
+  `${BASE_PATH}/manifest.json`,
 ];
 
-self.addEventListener('install', (event) => {
+self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(CORE_ASSETS))
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(CORE_ASSETS)),
   );
   self.skipWaiting();
 });
 
-self.addEventListener('activate', (event) => {
+self.addEventListener("activate", (event) => {
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(
-        keys
-          .filter((key) => key !== CACHE_NAME)
-          .map((key) => caches.delete(key))
-      )
-    )
+    caches
+      .keys()
+      .then((keys) =>
+        Promise.all(
+          keys
+            .filter((key) => key !== CACHE_NAME)
+            .map((key) => caches.delete(key)),
+        ),
+      ),
   );
   self.clients.claim();
 });
 
-self.addEventListener('fetch', (event) => {
+self.addEventListener("fetch", (event) => {
   const { request } = event;
-  if (request.method !== 'GET') return;
+  if (request.method !== "GET") return;
 
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
   const isLocalCode =
-    request.mode === 'navigate' ||
-    url.pathname.endsWith('.html') ||
-    url.pathname.endsWith('.css') ||
-    url.pathname.endsWith('.js') ||
-    url.pathname.endsWith('.json') ||
+    request.mode === "navigate" ||
+    url.pathname.endsWith(".html") ||
+    url.pathname.endsWith(".css") ||
+    url.pathname.endsWith(".js") ||
+    url.pathname.endsWith(".json") ||
     url.pathname === `${BASE_PATH}/`;
 
   if (isLocalCode) {
@@ -59,17 +61,21 @@ self.addEventListener('fetch', (event) => {
         .catch(() =>
           caches.match(request, { ignoreSearch: true }).then((cached) => {
             if (cached) return cached;
-            if (request.mode === 'navigate') {
-              return caches.match(`${BASE_PATH}/index.html`, { ignoreSearch: true });
+            if (request.mode === "navigate") {
+              return caches.match(`${BASE_PATH}/index.html`, {
+                ignoreSearch: true,
+              });
             }
-            return new Response('Offline', { status: 503, statusText: 'Offline' });
-          })
-        )
+            return new Response("Offline", {
+              status: 503,
+              statusText: "Offline",
+            });
+          }),
+        ),
     );
     return;
   }
 
-  // Cache-First para imagens WebP e demais ativos estáticos locais
   event.respondWith(
     caches.match(request, { ignoreSearch: true }).then((cached) => {
       if (cached) return cached;
@@ -80,6 +86,6 @@ self.addEventListener('fetch', (event) => {
         }
         return response;
       });
-    })
+    }),
   );
 });
