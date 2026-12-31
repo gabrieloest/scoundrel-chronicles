@@ -110,51 +110,85 @@ select {
   border: 1px solid #f3dc98;
   border-radius: var(--radius-sm);
   padding: 5px 10px;
+  font-family: Georgia, 'Times New Roman', serif;
   font-size: 0.74rem;
   font-weight: 700;
   cursor: pointer;
 }
 
-/* Botões chanfrados / ferro forjado */
+/* Botões em pedra talhada / ferro forjado (v13) */
 .btn {
-  background: linear-gradient(180deg, #2d2930 0%, #1c191f 100%);
+  background-color: #27232b;
+  background-image:
+    linear-gradient(180deg, rgba(255, 245, 220, 0.1) 0%, rgba(0, 0, 0, 0.28) 100%),
+    url('./assets/ui/stone-bg.webp');
+  background-size: auto, 180px 180px;
+  background-blend-mode: overlay, normal;
   color: var(--text);
-  border: 1px solid rgba(212, 168, 67, 0.36);
+  border: 1px solid rgba(212, 168, 67, 0.42);
   border-radius: var(--radius-sm);
   padding: 8px 12px;
-  font-size: 0.84rem;
-  font-weight: 600;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
   cursor: pointer;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 2px 5px rgba(0, 0, 0, 0.45);
-  transition: transform 0.12s ease, border-color 0.15s ease, filter 0.15s ease;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 244, 210, 0.22),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.55),
+    0 3px 6px rgba(0, 0, 0, 0.55);
+  transition: transform 0.1s ease, border-color 0.15s ease, filter 0.15s ease;
 }
 
 .btn:active {
-  transform: scale(0.97);
+  transform: translateY(1px) scale(0.98);
+  filter: brightness(0.92);
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.65);
 }
 
 .btn:disabled {
-  opacity: 0.42;
+  opacity: 0.4;
   cursor: not-allowed;
 }
 
 .btn-primary {
-  background: linear-gradient(180deg, #e3be60 0%, #b58829 100%);
-  color: #141008;
+  background-color: #c89a34;
+  background-image:
+    linear-gradient(180deg, rgba(255, 242, 194, 0.42) 0%, rgba(120, 82, 14, 0.45) 100%),
+    url('./assets/ui/stone-bg.webp');
+  color: #161006;
   border-color: #f3dc98;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 2px 6px rgba(0, 0, 0, 0.5);
+  text-shadow: 0 1px 0 rgba(255, 240, 200, 0.4);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 250, 225, 0.5),
+    inset 0 -2px 0 rgba(92, 62, 10, 0.6),
+    0 3px 8px rgba(0, 0, 0, 0.55);
 }
 
 .btn-danger {
-  background: linear-gradient(180deg, #641928 0%, #3d0f18 100%);
-  border-color: rgba(244, 63, 94, 0.65);
+  background-color: #5b1422;
+  background-image:
+    linear-gradient(180deg, rgba(251, 113, 133, 0.22) 0%, rgba(40, 6, 14, 0.55) 100%),
+    url('./assets/ui/stone-bg.webp');
+  border-color: rgba(244, 63, 94, 0.72);
   color: #ffe4e6;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 2px 6px rgba(0, 0, 0, 0.45);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 196, 206, 0.28),
+    inset 0 -2px 0 rgba(28, 4, 10, 0.7),
+    0 3px 7px rgba(0, 0, 0, 0.55);
+}
+
+/* Destaque semântico para botão de poção (Copas) */
+.card-tile.suit-H .card-actions .btn-sm {
+  background-color: #4d1323;
+  border-color: rgba(225, 29, 72, 0.78);
+  color: #ffe4e6;
 }
 
 .btn-sm {
   padding: 6px 10px;
-  font-size: 0.75rem;
+  font-size: 0.73rem;
 }
 
 /* Views */
@@ -170,13 +204,17 @@ select {
 
 /* Painéis em pedra talhada com borda dupla */
 .panel {
-  background: linear-gradient(180deg, #1d1a1f 0%, #141216 100%);
+  background-color: #171519;
+  background-image:
+    linear-gradient(180deg, rgba(35, 31, 38, 0.9) 0%, rgba(18, 16, 20, 0.94) 100%),
+    url('./assets/ui/stone-bg.webp');
+  background-size: auto, 256px 256px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 9px 11px;
   box-shadow:
     inset 0 0 0 1px rgba(255, 255, 255, 0.04),
-    inset 0 1px 0 rgba(212, 168, 67, 0.12),
+    inset 0 1px 0 rgba(212, 168, 67, 0.14),
     0 6px 16px rgba(0, 0, 0, 0.45);
 }
 
@@ -355,11 +393,11 @@ select {
   box-shadow: 0 0 0 2px var(--accent), 0 0 16px rgba(212, 168, 67, 0.35);
 }
 
-/* Verso de carta em pedra escura com suporte a card-back.webp */
+/* Verso de carta com card-back.webp e texto legível em pílula escura */
 .card-tile.hidden-card {
-  border: 1.5px solid rgba(212, 168, 67, 0.65);
+  border: 1.5px solid rgba(212, 168, 67, 0.72);
   background:
-    linear-gradient(160deg, rgba(16, 14, 17, 0.6), rgba(16, 14, 17, 0.82)),
+    linear-gradient(160deg, rgba(16, 14, 17, 0.45), rgba(16, 14, 17, 0.78)),
     url('./assets/cards/card-back.webp') center / cover no-repeat,
     linear-gradient(160deg, #1f1b1a 0%, #100e11 100%);
   box-shadow: inset 0 0 0 3px rgba(0, 0, 0, 0.45), 0 5px 12px rgba(0, 0, 0, 0.55);
@@ -372,24 +410,31 @@ select {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 5px;
+  gap: 6px;
   color: var(--accent-bright);
   text-align: center;
-  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9);
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.95);
+}
+
+.card-back > div:not(.card-back-rune) {
+  background: rgba(12, 11, 14, 0.78);
+  padding: 2px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(212, 168, 67, 0.25);
 }
 
 .card-back-rune {
-  width: 52px;
-  height: 52px;
+  width: 50px;
+  height: 50px;
   border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 1.9rem;
+  font-size: 1.85rem;
   font-family: Georgia, serif;
-  border: 1.5px solid rgba(212, 168, 67, 0.72);
-  background: radial-gradient(circle, rgba(212, 168, 67, 0.25), rgba(0, 0, 0, 0.55));
-  box-shadow: 0 0 14px rgba(212, 168, 67, 0.3);
+  border: 1.5px solid rgba(212, 168, 67, 0.78);
+  background: radial-gradient(circle, rgba(212, 168, 67, 0.28), rgba(0, 0, 0, 0.65));
+  box-shadow: 0 0 14px rgba(212, 168, 67, 0.35);
 }
 
 .card-top {
@@ -459,7 +504,7 @@ select {
 }
 
 .card-actions .btn-sm {
-  min-height: 35px;
+  min-height: 36px;
 }
 
 .log-box {
